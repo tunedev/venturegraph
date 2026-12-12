@@ -29,8 +29,9 @@ names or clearly refers to, including weak or negative ones. Return none if ther
 
 - quote is 1-2 sentences copied character for character from the page text, naming or
   clearly referring to both companies. Never paraphrase.
-- customer_country is the customer's country if the page states or clearly implies it.
-- Dates are YYYY-MM-DD. published_at is the page's publication date if shown, else null.
+- customer_country is the customer's ISO 3166-1 alpha-2 code (GB, DE, IT) if the page
+  states or clearly implies it.
+- Dates are YYYY-MM-DD. published_at is the publication date shown in the page text, else null.
   event_date is when the deployment or deal happened if stated, with event_date_precision;
   otherwise null and unknown.
 - Set is_hard_negative=true with negative_kind one of: acquired_vendor,
@@ -60,10 +61,11 @@ class CandidateDraft(BaseModel):
     is_hard_negative: bool
     negative_kind: str | None = None
 
-    def to_candidate(self, url: str) -> EvidenceCandidate:
+    def to_candidate(self, url: str, metadata_published_at: date | None) -> EvidenceCandidate:
         return EvidenceCandidate(
             **self.model_dump(exclude={"published_at", "event_date"}),
             url=url,
+            metadata_published_at=metadata_published_at,
             published_at=_iso_date(self.published_at),
             event_date=_iso_date(self.event_date),
         )

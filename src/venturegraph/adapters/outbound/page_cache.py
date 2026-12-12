@@ -1,30 +1,35 @@
 import hashlib
+import json
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 
 import httpx
 
-from venturegraph.adapters.outbound.web import fetch_page_text
+from venturegraph.adapters.outbound.web import Page, fetch_page
 
-Fetch = Callable[[str, float], str]
+Fetch = Callable[[str, float], Page]
 
 
 class PageCache:
-    """Page text keyed by URL on disk. Each URL is fetched once; failures are not cached."""
+    """Pages keyed by URL on disk. Each URL is fetched once; failures are not cached."""
 
-    def __init__(self, directory: Path, timeout_s: float, fetch: Fetch = fetch_page_text):
+    def __init__(self, directory: Path, timeout_s: float, fetch: Fetch = fetch_page):
         self.directory = directory
         self.timeout_s = timeout_s
         self.fetch = fetch
 
-    def text(self, url: str) -> str:
-        path = self.directory / f"{hashlib.sha256(url.encode()).hexdigest()}.txt"
+    def page(self, url: str) -> Page:
+        path = self.directory / f"{hashlib.sha256(url.encode()).hexdigest()}.json"
         if path.exists():
-            return path.read_text()
+            stored = json.loads(path.read_text())
+            published = stored["published_at"]
+            return Page(stored["text"], date.fromisoformat(published) if published else None)
         try:
-            text = self.fetch(url, self.timeout_s)
+            page = self.fetch(url, self.timeout_s)
         except httpx.HTTPError:
-            return ""
+            return Page("", None)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text)
-        return text
+        published = page.published_at.isoformat() if page.published_at else None
+        path.write_text(json.dumps({"url": url, "text": page.text, "published_at": published}))
+        return page

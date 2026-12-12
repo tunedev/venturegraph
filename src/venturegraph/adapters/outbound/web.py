@@ -1,11 +1,24 @@
+from dataclasses import dataclass
+from datetime import date
+
 import httpx
-import trafilatura
+from trafilatura import bare_extraction
 
 _HEADERS = {"User-Agent": "Mozilla/5.0 (compatible; venturegraph-research)"}
 
 
-def fetch_page_text(url: str, timeout_s: float) -> str:
-    """Fetches a page and returns its readable text, or an empty string when none is found."""
+@dataclass(frozen=True)
+class Page:
+    text: str
+    published_at: date | None
+    """The date in the page's metadata, as guessed by trafilatura. Often a site default."""
+
+
+def fetch_page(url: str, timeout_s: float) -> Page:
+    """Fetches a page and returns its readable text and metadata date."""
     response = httpx.get(url, headers=_HEADERS, timeout=timeout_s, follow_redirects=True)
     response.raise_for_status()
-    return trafilatura.extract(response.text, favor_recall=True) or ""
+    doc = bare_extraction(response.text, with_metadata=True, favor_recall=True)
+    if doc is None:
+        return Page("", None)
+    return Page(doc.text or "", date.fromisoformat(doc.date) if doc.date else None)

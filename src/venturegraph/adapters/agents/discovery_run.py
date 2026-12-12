@@ -96,15 +96,16 @@ async def _discover(run: _Run, brief: str, cache: PageCache) -> DiscoveryResult:
     extractor = build_extractor_agent(model)
     verified, rejected, pages_read = [], [], 0
     for url in list(dict.fromkeys(shortlist.urls))[: run.settings.max_pages]:
-        page = cache.text(url)
-        if not page:
+        page = cache.page(url)
+        if not page.text:
             continue
         pages_read += 1
-        prompt = f"URL: {url}\n\nPAGE TEXT:\n{page[:_PAGE_CHARS]}"
+        prompt = f"URL: {url}\n\nPAGE TEXT:\n{page.text[:_PAGE_CHARS]}"
         batch = await _ask(extractor, prompt, DiscoveryBatch)
         for draft in batch.candidates:
-            candidate = draft.to_candidate(url)
-            (verified if quote_is_verbatim(candidate.quote, page) else rejected).append(candidate)
+            candidate = draft.to_candidate(url, page.published_at)
+            on_page = quote_is_verbatim(candidate.quote, page.text)
+            (verified if on_page else rejected).append(candidate)
     return DiscoveryResult(verified, rejected, pages_read, run.usage)
 
 

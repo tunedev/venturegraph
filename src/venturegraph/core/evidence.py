@@ -30,6 +30,7 @@ class EvidenceCandidate(BaseModel):
     quote: str
     url: str
     published_at: date | None
+    metadata_published_at: date | None
     event_date: date | None
     event_date_precision: DatePrecision
     is_hard_negative: bool
