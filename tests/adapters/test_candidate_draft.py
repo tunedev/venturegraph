@@ -7,7 +7,6 @@ BASE = dict(
     customer="Northgate Bank",
     customer_country="NO",
     quote="Northgate Bank has rolled out Halvard Shield.",
-    url="https://example.com/story",
     event_date=None,
     event_date_precision="unknown",
     is_hard_negative=False,
@@ -17,12 +16,12 @@ BASE = dict(
 
 def test_iso_date_becomes_a_date():
     draft = CandidateDraft(**BASE, published_at="2026-03-01")
-    assert draft.to_candidate().published_at == date(2026, 3, 1)
+    assert draft.to_candidate("https://example.com/story").published_at == date(2026, 3, 1)
 
 
 def test_unparseable_date_becomes_none():
     draft = CandidateDraft(**BASE, published_at="March 2026")
-    assert draft.to_candidate().published_at is None
+    assert draft.to_candidate("https://example.com/story").published_at is None
 
 
 def test_batch_accepts_drafts_with_null_fields_dropped():

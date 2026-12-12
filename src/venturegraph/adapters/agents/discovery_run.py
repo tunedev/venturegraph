@@ -1,15 +1,22 @@
 import asyncio
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 import httpx
 import litellm
 from ddgs.exceptions import DDGSException
+from google.adk.agents import LlmAgent
 from google.adk.runners import InMemoryRunner
 from google.genai import types
+from pydantic import BaseModel
 
-from venturegraph.adapters.agents.evidence_discovery import DiscoveryBatch, build_discovery_agent
+from venturegraph.adapters.agents.evidence_discovery import (
+    DiscoveryBatch,
+    UrlShortlist,
+    build_extractor_agent,
+    build_scout_agent,
+)
 from venturegraph.adapters.outbound import ddgs_search, openrouter_search
-from venturegraph.adapters.outbound.web import fetch_page_text
+from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.config import Settings
 from venturegraph.core.evidence import EvidenceCandidate, quote_is_verbatim
 from venturegraph.core.search import WebSearch
@@ -35,6 +42,7 @@ def _search_provider(settings: Settings) -> WebSearch:
 class DiscoveryResult:
     verified: list[EvidenceCandidate]
     rejected: list[EvidenceCandidate]
+    pages_read: int
     usage: Usage
 
 
@@ -43,16 +51,6 @@ class _Run:
     settings: Settings
     search: WebSearch
     usage: Usage = Usage()
-    pages: dict[str, str] = field(default_factory=dict)
-
-    def page(self, url: str) -> str:
-        if url not in self.pages:
-            try:
-                self.pages[url] = fetch_page_text(url, self.settings.http_timeout_s)
-            except httpx.HTTPError as error:
-                self.pages[url] = ""
-                return f"FETCH_FAILED: {error}"
-        return self.pages[url]
 
     def tools(self) -> list:
         def search(query: str) -> list[dict]:
@@ -64,12 +62,8 @@ class _Run:
             self.usage += cost
             return [{"url": h.url, "title": h.title} for h in hits]
 
-        def fetch_page(url: str) -> str:
-            """Fetches a web page and returns its readable text."""
-            return self.page(url)[:_PAGE_CHARS] or "NO_TEXT"
-
         search.__name__ = "web_search"
-        return [search, fetch_page]
+        return [search]
 
 
 class _UsageMeter(litellm.integrations.custom_logger.CustomLogger):
@@ -81,25 +75,43 @@ class _UsageMeter(litellm.integrations.custom_logger.CustomLogger):
         self.run.usage += Usage(u.prompt_tokens, u.completion_tokens, u.cost)
 
 
-async def _ask(run: _Run, brief: str) -> DiscoveryBatch:
-    agent = build_discovery_agent(run.settings.discovery_model, run.tools())
-    runner = InMemoryRunner(agent=agent, app_name="discovery")
-    session = await runner.session_service.create_session(app_name="discovery", user_id="cli")
-    message = types.Content(role="user", parts=[types.Part.from_text(text=brief)])
+async def _ask[T: BaseModel](agent: LlmAgent, text: str, schema: type[T]) -> T:
+    runner = InMemoryRunner(agent=agent, app_name=agent.name)
+    session = await runner.session_service.create_session(app_name=agent.name, user_id="cli")
+    message = types.Content(role="user", parts=[types.Part.from_text(text=text)])
     async for _ in runner.run_async(user_id="cli", session_id=session.id, new_message=message):
         pass
     final = await runner.session_service.get_session(
-        app_name="discovery", user_id="cli", session_id=session.id
+        app_name=agent.name, user_id="cli", session_id=session.id
     )
-    return DiscoveryBatch.model_validate(final.state["batch"])
+    result = final.state["result"]
+    if isinstance(result, str):
+        return schema.model_validate_json(result)
+    return schema.model_validate(result)
+
+
+async def _discover(run: _Run, brief: str, cache: PageCache) -> DiscoveryResult:
+    model = run.settings.discovery_model
+    shortlist = await _ask(build_scout_agent(model, run.tools()), brief, UrlShortlist)
+    extractor = build_extractor_agent(model)
+    verified, rejected, pages_read = [], [], 0
+    for url in list(dict.fromkeys(shortlist.urls))[: run.settings.max_pages]:
+        page = cache.text(url)
+        if not page:
+            continue
+        pages_read += 1
+        prompt = f"URL: {url}\n\nPAGE TEXT:\n{page[:_PAGE_CHARS]}"
+        batch = await _ask(extractor, prompt, DiscoveryBatch)
+        for draft in batch.candidates:
+            candidate = draft.to_candidate(url)
+            (verified if quote_is_verbatim(candidate.quote, page) else rejected).append(candidate)
+    return DiscoveryResult(verified, rejected, pages_read, run.usage)
 
 
 def discover(brief: str, settings: Settings) -> DiscoveryResult:
-    """Runs the agent, then keeps only candidates whose quote is on the cited page."""
+    """Scouts URLs, reads each page once from the cache, extracts candidates per page,
+    and keeps only candidates whose quote is on their page."""
     run = _Run(settings, _search_provider(settings))
     litellm.callbacks = [_UsageMeter(run)]
-    batch = asyncio.run(_ask(run, brief))
-    candidates = [draft.to_candidate() for draft in batch.candidates]
-    verified = [c for c in candidates if quote_is_verbatim(c.quote, run.page(c.url))]
-    rejected = [c for c in candidates if c not in verified]
-    return DiscoveryResult(verified, rejected, run.usage)
+    cache = PageCache(settings.cache_dir, settings.http_timeout_s)
+    return asyncio.run(_discover(run, brief, cache))

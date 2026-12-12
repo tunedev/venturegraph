@@ -1,5 +1,6 @@
 import os
 from dataclasses import asdict, dataclass
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -10,10 +11,12 @@ class Settings:
     discovery_model: str
     search_provider: str
     http_timeout_s: float
+    cache_dir: Path
+    max_pages: int
 
     def effective(self) -> dict:
-        """The resolved settings with secrets redacted."""
-        return asdict(self) | {"openrouter_api_key": "***"}
+        """The resolved settings with secrets redacted, JSON-ready."""
+        return asdict(self) | {"openrouter_api_key": "***", "cache_dir": str(self.cache_dir)}
 
 
 def load_settings() -> Settings:
@@ -24,4 +27,6 @@ def load_settings() -> Settings:
         discovery_model=os.environ.get("VG_DISCOVERY_MODEL", "meta/muse-ember-1.1:free"),
         search_provider=os.environ.get("VG_SEARCH_PROVIDER", "ddgs"),
         http_timeout_s=float(os.environ.get("VG_HTTP_TIMEOUT_S", "20")),
+        cache_dir=Path(os.environ.get("VG_CACHE_DIR", "data/cache/pages")),
+        max_pages=int(os.environ.get("VG_MAX_PAGES", "10")),
     )

@@ -7,30 +7,41 @@ from pydantic import BaseModel
 
 from venturegraph.core.evidence import DatePrecision, EvidenceCandidate
 
-INSTRUCTION = """\
-You collect public evidence about cybersecurity vendors and European financial institutions.
+SCOUT_INSTRUCTION = """\
+You find web pages worth reading for evidence about cybersecurity vendors and European
+financial institutions.
 
-Find vendor case studies, customer stories and press releases where a cybersecurity vendor
-names a customer that is a bank, insurer, payment firm, asset manager or other financial
-institution based in the EEA, UK or Switzerland.
+Look for vendor case studies, customer stories and press releases where a cybersecurity
+vendor names a customer that is a bank, insurer, payment firm, asset manager or other
+financial institution based in the EEA, UK or Switzerland. Also look for hard negatives:
+acquired vendors, partnerships without an implementation, US financial institutions,
+deployments more than a year old, unnamed customers, parent/subsidiary pairs.
 
-Also collect hard negatives, and set is_hard_negative=true with negative_kind set to one of:
-acquired_vendor, partnership_without_implementation, us_financial_institution,
-outside_window, unnamed_customer, parent_subsidiary, ambiguous_name, many_companies.
+Use web_search with several different queries. Return the URLs of the most promising pages,
+best first. Return only URLs that web_search gave you. The user's brief narrows the search.
+"""
 
-Rules:
-- Use web_search to find pages, then fetch_page to read each page before citing it.
-- quote is 1-2 sentences copied character for character from the fetched page text,
-  naming or clearly referring to both companies. Never paraphrase.
-- url is the page you fetched the quote from.
+EXTRACTOR_INSTRUCTION = """\
+You extract evidence from one web page. The message holds the page URL and its text.
+
+Return one candidate per pair of a cybersecurity vendor and a customer company the page
+names or clearly refers to, including weak or negative ones. Return none if there are none.
+
+- quote is 1-2 sentences copied character for character from the page text, naming or
+  clearly referring to both companies. Never paraphrase.
+- customer_country is the customer's country if the page states or clearly implies it.
 - Dates are YYYY-MM-DD. published_at is the page's publication date if shown, else null.
   event_date is when the deployment or deal happened if stated, with event_date_precision;
   otherwise null and unknown.
-- Do not judge or label the relationship type, status or ownership. Only collect evidence.
-- Skip pages you cannot fetch. Return every candidate you found, including weak ones.
-
-The user's brief narrows what to look for.
+- Set is_hard_negative=true with negative_kind one of: acquired_vendor,
+  partnership_without_implementation, us_financial_institution, outside_window,
+  unnamed_customer, parent_subsidiary, ambiguous_name, many_companies.
+- Do not judge or label the relationship type, status or ownership.
 """
+
+
+class UrlShortlist(BaseModel):
+    urls: list[str]
 
 
 class CandidateDraft(BaseModel):
@@ -43,16 +54,16 @@ class CandidateDraft(BaseModel):
     customer: str
     customer_country: str | None = None
     quote: str
-    url: str
     published_at: str | None = None
     event_date: str | None = None
     event_date_precision: DatePrecision
     is_hard_negative: bool
     negative_kind: str | None = None
 
-    def to_candidate(self) -> EvidenceCandidate:
+    def to_candidate(self, url: str) -> EvidenceCandidate:
         return EvidenceCandidate(
             **self.model_dump(exclude={"published_at", "event_date"}),
+            url=url,
             published_at=_iso_date(self.published_at),
             event_date=_iso_date(self.event_date),
         )
@@ -69,13 +80,24 @@ class DiscoveryBatch(BaseModel):
     candidates: list[CandidateDraft]
 
 
-def build_discovery_agent(model: str, tools: list[Callable]) -> LlmAgent:
-    """An agent that proposes evidence candidates. It never assigns labels."""
+def build_scout_agent(model: str, tools: list[Callable]) -> LlmAgent:
+    """An agent that searches and shortlists page URLs. It never reads pages."""
     return LlmAgent(
-        name="evidence_discovery",
+        name="url_scout",
         model=LiteLlm(model=f"openrouter/{model}"),
-        instruction=INSTRUCTION,
+        instruction=SCOUT_INSTRUCTION,
         tools=tools,
+        output_schema=UrlShortlist,
+        output_key="result",
+    )
+
+
+def build_extractor_agent(model: str) -> LlmAgent:
+    """A single-turn agent that proposes candidates from one page. It never assigns labels."""
+    return LlmAgent(
+        name="evidence_extractor",
+        model=LiteLlm(model=f"openrouter/{model}"),
+        instruction=EXTRACTOR_INSTRUCTION,
         output_schema=DiscoveryBatch,
-        output_key="batch",
+        output_key="result",
     )
