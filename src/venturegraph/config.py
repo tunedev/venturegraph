@@ -1,5 +1,5 @@
 import os
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 
 from dotenv import load_dotenv
 
@@ -10,6 +10,10 @@ class Settings:
     discovery_model: str
     search_provider: str
     http_timeout_s: float
+
+    def effective(self) -> dict:
+        """The resolved settings with secrets redacted."""
+        return asdict(self) | {"openrouter_api_key": "***"}
 
 
 def load_settings() -> Settings:

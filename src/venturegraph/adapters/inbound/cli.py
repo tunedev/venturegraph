@@ -1,4 +1,6 @@
 import argparse
+import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 from venturegraph.adapters.agents.discovery_run import discover
@@ -6,16 +8,32 @@ from venturegraph.config import load_settings
 
 
 def _discover(args: argparse.Namespace) -> None:
-    result = discover(args.brief, load_settings())
+    settings = load_settings()
+    started_at = datetime.now(UTC).isoformat()
+    print(f"config: {json.dumps(settings.effective())}")
+    result = discover(args.brief, settings)
     with Path(args.out).open("a") as out:
         for candidate in result.verified:
             out.write(candidate.model_dump_json() + "\n")
     u = result.usage
-    print(
-        f"candidates={len(result.verified) + len(result.rejected)} "
-        f"verified={len(result.verified)} rejected_unverified={len(result.rejected)} "
-        f"input_tokens={u.input_tokens} output_tokens={u.output_tokens} cost_usd={u.cost_usd:.4f}"
-    )
+    totals = {
+        "candidates": len(result.verified) + len(result.rejected),
+        "verified": len(result.verified),
+        "rejected_unverified": len(result.rejected),
+        "input_tokens": u.input_tokens,
+        "output_tokens": u.output_tokens,
+        "cost_usd": round(u.cost_usd, 6),
+    }
+    manifest = {
+        "config": settings.effective(),
+        "brief": args.brief,
+        "started_at": started_at,
+        "ended_at": datetime.now(UTC).isoformat(),
+        "totals": totals,
+    }
+    with Path(f"{args.out}.runs.jsonl").open("a") as runs:
+        runs.write(json.dumps(manifest) + "\n")
+    print(" ".join(f"{k}={v}" for k, v in totals.items()))
 
 
 def main() -> None:
