@@ -1,0 +1,33 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19
+        env:
+          POSTGRES_USER: venturegraph
+          POSTGRES_PASSWORD: venturegraph
+          POSTGRES_DB: venturegraph
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U venturegraph -d venturegraph"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgresql://venturegraph:venturegraph@localhost:5432/venturegraph
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+      - run: uv sync --locked
+      - run: psql "$DATABASE_URL" -f db/init/001_extensions.sql
+      - run: make lint
+      - run: make test
