@@ -3,17 +3,32 @@ from dataclasses import dataclass, field
 
 import httpx
 import litellm
+from ddgs.exceptions import DDGSException
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
 from venturegraph.adapters.agents.evidence_discovery import DiscoveryBatch, build_discovery_agent
-from venturegraph.adapters.outbound.openrouter_search import web_search
+from venturegraph.adapters.outbound import ddgs_search, openrouter_search
 from venturegraph.adapters.outbound.web import fetch_page_text
 from venturegraph.config import Settings
 from venturegraph.core.evidence import EvidenceCandidate, quote_is_verbatim
+from venturegraph.core.search import WebSearch
 from venturegraph.core.usage import Usage
 
 _PAGE_CHARS = 15_000
+
+
+def _search_provider(settings: Settings) -> WebSearch:
+    if settings.search_provider == "openrouter":
+        return lambda query: openrouter_search.web_search(
+            query,
+            api_key=settings.openrouter_api_key,
+            model=settings.discovery_model,
+            timeout_s=settings.http_timeout_s * 6,
+        )
+    if settings.search_provider == "ddgs":
+        return ddgs_search.web_search
+    raise ValueError(f"unknown VG_SEARCH_PROVIDER: {settings.search_provider}")
 
 
 @dataclass
@@ -26,6 +41,7 @@ class DiscoveryResult:
 @dataclass
 class _Run:
     settings: Settings
+    search: WebSearch
     usage: Usage = Usage()
     pages: dict[str, str] = field(default_factory=dict)
 
@@ -41,12 +57,10 @@ class _Run:
     def tools(self) -> list:
         def search(query: str) -> list[dict]:
             """Searches the web. Returns result URLs and titles."""
-            hits, cost = web_search(
-                query,
-                api_key=self.settings.openrouter_api_key,
-                model=self.settings.discovery_model,
-                timeout_s=self.settings.http_timeout_s * 6,
-            )
+            try:
+                hits, cost = self.search(query)
+            except (DDGSException, httpx.HTTPError) as error:
+                return [{"error": str(error)}]
             self.usage += cost
             return [{"url": h.url, "title": h.title} for h in hits]
 
@@ -82,9 +96,10 @@ async def _ask(run: _Run, brief: str) -> DiscoveryBatch:
 
 def discover(brief: str, settings: Settings) -> DiscoveryResult:
     """Runs the agent, then keeps only candidates whose quote is on the cited page."""
-    run = _Run(settings)
+    run = _Run(settings, _search_provider(settings))
     litellm.callbacks = [_UsageMeter(run)]
     batch = asyncio.run(_ask(run, brief))
-    verified = [c for c in batch.candidates if quote_is_verbatim(c.quote, run.page(c.url))]
-    rejected = [c for c in batch.candidates if c not in verified]
+    candidates = [draft.to_candidate() for draft in batch.candidates]
+    verified = [c for c in candidates if quote_is_verbatim(c.quote, run.page(c.url))]
+    rejected = [c for c in candidates if c not in verified]
     return DiscoveryResult(verified, rejected, run.usage)

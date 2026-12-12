@@ -1,16 +1,9 @@
-from dataclasses import dataclass
-
 import httpx
 
+from venturegraph.core.search import SearchHit
 from venturegraph.core.usage import Usage
 
 _URL = "https://openrouter.ai/api/v1/chat/completions"
-
-
-@dataclass(frozen=True)
-class SearchHit:
-    url: str
-    title: str
 
 
 def parse_search_response(body: dict) -> tuple[list[SearchHit], Usage]:
