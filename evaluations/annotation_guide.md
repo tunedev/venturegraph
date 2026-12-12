@@ -33,6 +33,24 @@ or other documents.
 | `investment` | The vendor takes an equity stake in, or funds, the customer, without taking control | "Orbis Ventures led Halvard's Series B." | "Orbis Ventures acquired Halvard" is an `acquisition` |
 | `acquisition` | The vendor acquires, or agrees to acquire, control of the customer | "Brightwall Group completed its acquisition of Halvard Security." | "Brightwall took a 15% stake in Halvard" is an `investment` |
 
+### Decision order
+
+Ask these in order and stop at the first yes. When a quote states several facts, the
+strongest established relationship wins; the rest is background.
+
+1. Did one take control of, or equity in, the other? -> `acquisition` or `investment`
+2. Does the customer use, or plan to deploy, the vendor's technology? -> `implementation`
+3. Is the customer trialling or evaluating it? -> `poc`
+4. Did both agree to collaborate, co-develop or co-sell? -> `partnership`
+5. Did the customer only choose or buy (tender, contract award, preferred vendor)? ->
+   `unclassified`, `out_of_taxonomy`
+6. Are both named with no stated relationship? -> `mention`
+7. Otherwise -> `unclassified`, `insufficient_evidence`
+
+Example: "Fjordbank has gone live with Halvard's platform, which it selected through a
+tender last spring." Question 1 is no and question 2 is yes, so the label is `implementation`, `active`. The
+tender is background.
+
 ### Unclassified
 
 Never force an observation into the wrong type because the right one does not exist.
