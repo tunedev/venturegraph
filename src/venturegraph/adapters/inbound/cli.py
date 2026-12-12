@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from venturegraph.adapters.agents.discovery_run import discover
+from venturegraph.adapters.inbound.label_cli import label_csv
 from venturegraph.config import load_settings
 
 
@@ -44,5 +45,8 @@ def main() -> None:
     discover_cmd.add_argument("--brief", required=True)
     discover_cmd.add_argument("--out", required=True)
     discover_cmd.set_defaults(handler=_discover)
+    label_cmd = commands.add_parser("label", help="label evidence rows with the guide's rules")
+    label_cmd.add_argument("--csv", required=True, type=Path)
+    label_cmd.set_defaults(handler=lambda args: label_csv(args.csv))
     args = parser.parse_args()
     args.handler(args)
