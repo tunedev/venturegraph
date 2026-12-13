@@ -1,0 +1,52 @@
+{
+ "data": [
+  {
+   "type": "lei-records",
+   "id": "984500A14FB6A3BA0W31",
+   "attributes": {
+    "lei": "984500A14FB6A3BA0W31",
+    "entity": {
+     "legalName": {
+      "name": "مركز رواد المملكه للتدريب والدراسات",
+      "language": "ar"
+     },
+     "legalAddress": {
+      "country": "JO"
+     }
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "2138004N9K31CATCK953",
+   "attributes": {
+    "lei": "2138004N9K31CATCK953",
+    "entity": {
+     "legalName": {
+      "name": "KINGDOM BANK LIMITED",
+      "language": "en"
+     },
+     "legalAddress": {
+      "country": "GB"
+     }
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "254900LAAOMB7XDTC922",
+   "attributes": {
+    "lei": "254900LAAOMB7XDTC922",
+    "entity": {
+     "legalName": {
+      "name": "Absa Securities United Kingdom Limited",
+      "language": "en"
+     },
+     "legalAddress": {
+      "country": "GB"
+     }
+    }
+   }
+  }
+ ]
+}
