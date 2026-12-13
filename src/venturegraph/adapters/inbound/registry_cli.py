@@ -32,21 +32,34 @@ def _pick(customer: str, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity |
             return candidates[int(reply) - 1]
 
 
-def _apply(row: dict, entity: RegistryEntity | None) -> dict:
+def _apply(row: dict, entity: RegistryEntity | None, say: Say) -> dict:
     if entity is None:
         return row | {"customer_lei": "none", "registry_name": "", "registry_country": ""}
-    return row | {
+    matched = row | {
         "customer_lei": entity.lei,
         "registry_name": entity.name,
         "registry_country": entity.country,
         "customer_country": entity.country,
     }
+    if row.get("labelled_by") and row["customer_country"] != entity.country:
+        say(
+            f"  {row['customer']}: country {row['customer_country'] or '-'} -> "
+            f"{entity.country}; this row goes back to todo, relabel it."
+        )
+        matched["labelled_by"] = ""
+    return matched
 
 
-def match_csv(path: Path, lookup: Lookup, ask: Ask = input, say: Say = print) -> None:
-    """Matches each unmatched customer to a GLEIF entity once, saving after each customer."""
+def match_csv(
+    path: Path, lookup: Lookup, ask: Ask = input, say: Say = print, rematch: str = ""
+) -> None:
+    """Matches each unmatched customer, or only `rematch`, to a GLEIF entity once.
+
+    A labelled row whose country changes goes back to todo. Saves after each customer.
+    """
     columns, rows = evidence_csv.load(path, REGISTRY_COLUMNS)
-    customers = list(dict.fromkeys(r["customer"] for r in rows if not r.get("customer_lei")))
+    pending = (r["customer"] for r in rows if rematch == r["customer"] or not r.get("customer_lei"))
+    customers = [rematch] if rematch else list(dict.fromkeys(pending))
     say(f"{len(customers)} customers to match.")
     for customer in customers:
         sample = next(r for r in rows if r["customer"] == customer)
@@ -54,5 +67,5 @@ def match_csv(path: Path, lookup: Lookup, ask: Ask = input, say: Say = print) ->
         entity = _pick(customer, lookup, ask, say)
         if entity is _QUIT:
             return
-        rows = [_apply(r, entity) if r["customer"] == customer else r for r in rows]
+        rows = [_apply(r, entity, say) if r["customer"] == customer else r for r in rows]
         evidence_csv.save(path, columns, rows)

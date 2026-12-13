@@ -41,6 +41,11 @@ def _show(row: dict, say: Say) -> None:
     )
     if row.get("labelled_by"):
         say(f"  current: {_summary(row)}  country={row['customer_country'] or '-'}")
+    if row.get("customer_lei") and row["customer_lei"] != "none":
+        say(
+            f"  registry: {row['registry_name']} ({row['registry_country']}) "
+            f"{row['customer_lei']}   wrong? venturegraph registry --rematch NAME"
+        )
     for tip in cue_tips(row["quote"]):
         say(f"  tip: {tip}")
 

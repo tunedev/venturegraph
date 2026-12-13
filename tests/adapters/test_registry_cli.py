@@ -72,3 +72,32 @@ def test_q_stops_and_keeps_earlier_matches(tmp_path):
     first, second = _read(path)
     assert first["customer_lei"] == KINGDOM.lei
     assert second["customer_lei"] == ""
+
+
+def test_a_match_that_changes_a_labelled_rows_country_sends_it_back_to_todo(tmp_path):
+    labelled = BASE | {"customer": "Acme", "customer_country": "US", "labelled_by": "human"}
+    path = _csv(tmp_path, [labelled])
+    shown = []
+    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1"), say=shown.append)
+    row = _read(path)[0]
+    assert row["customer_country"] == "GB"
+    assert row["labelled_by"] == ""
+    assert any("relabel" in line for line in shown)
+
+
+def test_a_match_with_the_same_country_keeps_the_label(tmp_path):
+    labelled = BASE | {"customer": "Acme", "customer_country": "GB", "labelled_by": "human"}
+    path = _csv(tmp_path, [labelled])
+    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1"), say=lambda text: None)
+    assert _read(path)[0]["labelled_by"] == "human"
+
+
+def test_rematch_offers_an_already_matched_customer_again(tmp_path):
+    done = BASE | {"customer": "Acme", "customer_lei": OTHER.lei, "registry_country": "JO"}
+    path = _csv(tmp_path, [done, BASE | {"customer": "Unmatched"}])
+    match_csv(
+        path, lambda name: [KINGDOM], ask=_scripted("1"), say=lambda text: None, rematch="Acme"
+    )
+    first, second = _read(path)
+    assert first["customer_lei"] == KINGDOM.lei
+    assert second["customer_lei"] == ""

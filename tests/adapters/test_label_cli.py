@@ -107,7 +107,12 @@ def test_enter_labels_the_next_unlabelled_row(tmp_path):
 
 
 def test_registry_country_skips_the_country_question():
-    row = ROW | {"customer_lei": "X", "registry_country": "GB", "customer_country": "GB"}
+    row = ROW | {
+        "customer_lei": "X",
+        "registry_name": "B",
+        "registry_country": "GB",
+        "customer_country": "GB",
+    }
     shown = []
     labelled = label_row(row, _scripted("n", "n", "y", "2", "1", "y", "m"), say=shown.append)
     assert labelled["customer_country"] == "GB"
@@ -116,7 +121,19 @@ def test_registry_country_skips_the_country_question():
 
 
 def test_registry_country_outside_the_jurisdiction_sets_fi_no_without_asking():
-    row = ROW | {"customer_lei": "X", "registry_country": "IN", "customer_country": "IN"}
+    row = ROW | {
+        "customer_lei": "X",
+        "registry_name": "B",
+        "registry_country": "IN",
+        "customer_country": "IN",
+    }
     labelled = label_row(row, _scripted("n", "n", "y", "2", "1", "m"), say=lambda text: None)
     assert labelled["fi_qualifies"] == "no"
     assert labelled["customer_country"] == "IN"
+
+
+def test_the_registry_match_is_shown_while_labelling():
+    row = ROW | {"customer_lei": "LEI1", "registry_name": "FJORDBANK ASA", "registry_country": "NO"}
+    shown = []
+    label_row(row, _scripted("n", "n", "y", "2", "1", "y", "m"), say=shown.append)
+    assert any("FJORDBANK ASA" in line and "LEI1" in line for line in shown)

@@ -42,7 +42,8 @@ def _discover(args: argparse.Namespace) -> None:
 
 def _registry(args: argparse.Namespace) -> None:
     timeout_s = load_settings().http_timeout_s
-    match_csv(args.csv, lambda name: gleif.search(name, timeout_s=timeout_s))
+    lookup = lambda name: gleif.search(name, timeout_s=timeout_s)  # noqa: E731
+    match_csv(args.csv, lookup, rematch=args.rematch)
 
 
 def main() -> None:
@@ -57,6 +58,7 @@ def main() -> None:
     label_cmd.set_defaults(handler=lambda args: label_csv(args.csv))
     registry_cmd = commands.add_parser("registry", help="match customers to GLEIF entities")
     registry_cmd.add_argument("--csv", required=True, type=Path)
+    registry_cmd.add_argument("--rematch", default="", help="customer name to match again")
     registry_cmd.set_defaults(handler=_registry)
     args = parser.parse_args()
     args.handler(args)
