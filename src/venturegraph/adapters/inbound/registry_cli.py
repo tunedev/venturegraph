@@ -16,9 +16,10 @@ _QUIT = object()
 
 
 def mentions(text: str, name: str, limit: int = 3) -> list[str]:
-    """Sentences of the text that name the customer, case ignored."""
+    """Sentences of the text that name the customer as a whole word, case ignored."""
+    named = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.IGNORECASE)
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
-    return [s.strip() for s in sentences if name.casefold() in s.casefold()][:limit]
+    return [s.strip() for s in sentences if named.search(s)][:limit]
 
 
 def _no_context(row: dict) -> list[str]:
@@ -53,14 +54,16 @@ def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> N
 
 def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
     customer = row["customer"]
-    name = customer
+    name, searched = customer, None
     while True:
-        findings = lookup(name)
-        names = [customer, name, *(alias.label for alias in findings.aliases)]
-        linked = {lei for alias in findings.aliases for lei in alias.leis}
-        ranked = rank(findings.entities, names, row["customer_country"], linked)[:_SHOWN]
-        _show_findings(name, findings, ranked, say)
-        top = suggested(ranked)
+        if name != searched:
+            findings = lookup(name)
+            names = [customer, name, *(alias.label for alias in findings.aliases)]
+            linked = {lei for alias in findings.aliases for lei in alias.leis}
+            ranked = rank(findings.entities, names, row["customer_country"], linked)[:_SHOWN]
+            top = suggested(ranked)
+            _show_findings(name, findings, ranked, say)
+            searched = name
         enter = "Enter = * suggested, " if top else ""
         reply = ask(f"{enter}number, 0 = no match, /name = search again, q = quit > ").strip()
         if reply == "q":

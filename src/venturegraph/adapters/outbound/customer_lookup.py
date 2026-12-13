@@ -18,12 +18,18 @@ def find(name: str, *, timeout_s: float, max_aliases: int = 3) -> Findings:
     linked = [lei for alias in aliases for lei in alias.leis]
     names = list(dict.fromkeys([name, *(alias.label for alias in aliases)]))
     try:
-        found = gleif.records(linked, timeout_s=timeout_s) + gleif.search(
-            names, timeout_s=timeout_s
-        )
+        linked_found = gleif.records(linked, timeout_s=timeout_s)
+        found = linked_found + gleif.search(names, timeout_s=timeout_s)
     except httpx.HTTPError as error:
         found = []
         warnings.append(f"GLEIF unavailable: {error}")
+    else:
+        held = {entity.lei for entity in linked_found}
+        warnings += [
+            f"Wikidata links LEI {lei}, which GLEIF lists as a fund or does not hold"
+            for lei in linked
+            if lei not in held
+        ]
     entities: dict[str, RegistryEntity] = {}
     for entity in found:
         entities.setdefault(entity.lei, entity)

@@ -25,3 +25,7 @@ def test_page_is_fetched_once_and_served_from_disk_after(tmp_path):
 def test_failed_fetch_is_empty_and_not_cached(tmp_path):
     assert PageCache(tmp_path, 1.0, _offline).page(URL) == Page("", None)
     assert PageCache(tmp_path, 1.0, _fetch_once).page(URL) == PAGE
+
+
+def test_malformed_url_gives_an_empty_page(tmp_path):
+    assert PageCache(tmp_path, 1.0).page("https://example.com/\x00") == Page("", None)

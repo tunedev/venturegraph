@@ -27,7 +27,7 @@ class PageCache:
             return Page(stored["text"], date.fromisoformat(published) if published else None)
         try:
             page = self.fetch(url, self.timeout_s)
-        except httpx.HTTPError:
+        except (httpx.HTTPError, httpx.InvalidURL):
             return Page("", None)
         path.parent.mkdir(parents=True, exist_ok=True)
         published = page.published_at.isoformat() if page.published_at else None

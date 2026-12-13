@@ -173,3 +173,17 @@ def test_a_tie_is_called_out(tmp_path):
     match_csv(path, lambda name: _found(a, b), ask=_scripted("2"), say=shown.append)
     assert any("tied" in line for line in shown)
     assert _read(path)[0]["customer_lei"] == "L2"
+
+
+def test_mentions_match_whole_words_only():
+    text = "ING Groep signed. Pricing is open. Banking grows. Pelican AI Corp. said yes."
+    assert mentions(text, "ING") == ["ING Groep signed."]
+    assert mentions(text, "Pelican AI Corp.") == ["Pelican AI Corp."]
+
+
+def test_enter_without_a_suggestion_does_not_search_again(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "KB"}])
+    searched = []
+    lookup = lambda name: searched.append(name) or _found(OTHER)  # noqa: E731
+    match_csv(path, lookup, ask=_scripted("", "", "0"), say=lambda t: None)
+    assert searched == ["KB"]
