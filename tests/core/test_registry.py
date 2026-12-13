@@ -57,3 +57,31 @@ def test_lapsed_registration_ranks_below_a_current_one_and_says_so():
 
 def test_no_name_match_and_no_link_gives_no_suggestion():
     assert suggested(rank([NOISE, ANZ_PNG], ["ANZ"], "AU", set())) is None
+
+
+def test_tied_top_candidates_give_no_suggestion():
+    bank = RegistryEntity("L1", "LLOYDS BANK PLC", "GB", "London", "GENERAL", "ISSUED")
+    group = RegistryEntity("L2", "LLOYDS BANKING GROUP PLC", "GB", "Edinburgh", "GENERAL", "ISSUED")
+    ranked = rank(
+        [group, bank], ["Lloyds", "Lloyds Bank", "Lloyds Banking Group"], "GB", {"L1", "L2"}
+    )
+    assert suggested(ranked) is None
+
+
+def test_a_lapsed_or_inactive_top_candidate_is_not_suggested():
+    gone = RegistryEntity("L3", "OLD BANK LIMITED", "GB", "", "GENERAL", "INACTIVE")
+    assert suggested(rank([gone], ["Old Bank"], "GB", {"L3"})) is None
+
+
+@pytest.mark.parametrize(
+    "legal_name, common_name",
+    [
+        ("Danske Bank A/S", "Danske Bank"),
+        ("BBVA, S.A.", "BBVA"),
+        ("ING Groep N.V.", "ING Groep"),
+        ("Svenska Handelsbanken AB (publ)", "Svenska Handelsbanken"),
+    ],
+)
+def test_dotted_and_slashed_legal_forms_still_match_by_name(legal_name, common_name):
+    entity = RegistryEntity("X", legal_name, "DK", "", "GENERAL", "ISSUED")
+    assert rank([entity], [common_name], "", set())[0][1] == ["name match"]

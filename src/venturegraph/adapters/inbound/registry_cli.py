@@ -3,7 +3,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from venturegraph.adapters.inbound import evidence_csv
-from venturegraph.core.registry import Findings, Ranked, RegistryEntity, rank, suggested
+from venturegraph.core.registry import Findings, Ranked, RegistryEntity, rank, suggested, tied
 
 Lookup = Callable[[str], Findings]
 Context = Callable[[dict], list[str]]
@@ -35,6 +35,8 @@ def _show_row(row: dict, context: Context, say: Say) -> None:
 
 
 def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> None:
+    for warning in findings.warnings:
+        say(f"  warning: {warning}")
     for alias in findings.aliases:
         lei = f"  LEI {', '.join(alias.leis)}" if alias.leis else ""
         say(f"  wikidata: {alias.label} - {alias.description}{lei}")
@@ -45,6 +47,8 @@ def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> N
         place = f"{entity.city}, {entity.country}" if entity.city else entity.country
         why = f"  ({', '.join(reasons)})" if reasons else ""
         say(f"  {n:>2}{mark} {entity.name}  {place}  {entity.category} {entity.status}{why}")
+    if tied(ranked):
+        say("  1 and 2 are tied on every reason: choose by number.")
 
 
 def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:

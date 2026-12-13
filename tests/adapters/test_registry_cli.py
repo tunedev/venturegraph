@@ -154,3 +154,22 @@ def test_mentions_returns_up_to_three_sentences_naming_the_customer():
 def test_mentions_treat_line_breaks_as_sentence_ends():
     text = "A collaborative proof of concept\nWorking with ANZ, Microsoft built a POC.\nANZ"
     assert mentions(text, "ANZ") == ["Working with ANZ, Microsoft built a POC.", "ANZ"]
+
+
+def test_lookup_warnings_are_shown_and_the_user_can_still_answer(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "KB"}])
+    shown = []
+    findings = Findings([], [], ["Wikidata unavailable: 503"])
+    match_csv(path, lambda name: findings, ask=_scripted("0"), say=shown.append)
+    assert any("Wikidata unavailable: 503" in line for line in shown)
+    assert _read(path)[0]["customer_lei"] == "none"
+
+
+def test_a_tie_is_called_out(tmp_path):
+    a = RegistryEntity("L1", "LLOYDS BANK PLC", "GB", "London", "GENERAL", "ISSUED")
+    b = RegistryEntity("L2", "LLOYDS BANK PLC", "GB", "Leeds", "GENERAL", "ISSUED")
+    path = _csv(tmp_path, [BASE | {"customer": "Lloyds Bank"}])
+    shown = []
+    match_csv(path, lambda name: _found(a, b), ask=_scripted("2"), say=shown.append)
+    assert any("tied" in line for line in shown)
+    assert _read(path)[0]["customer_lei"] == "L2"
