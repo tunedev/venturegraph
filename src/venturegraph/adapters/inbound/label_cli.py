@@ -12,6 +12,7 @@ from venturegraph.core.labelling import (
     evidence_options,
     validate,
 )
+from venturegraph.core.registry import in_fi_jurisdiction
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -69,11 +70,35 @@ def _choose(name: str, options: list[str], ask: Ask, say: Say) -> str:
     return options[int(reply) - 1]
 
 
-def _fi(ask: Ask, say: Say) -> str:
-    say(f"  {_FI_HINT}")
-    while (reply := ask("fi_qualifies [y/n/u] ").strip().lower()) not in ("y", "n", "u"):
+_TYPE_HINT = (
+    "institution type: yes = bank, insurer, payment or e-money institution, exchange or "
+    "asset manager"
+)
+
+
+def _three_way(prompt: str, ask: Ask) -> str:
+    while (reply := ask(f"{prompt} [y/n/u] ").strip().lower()) not in ("y", "n", "u"):
         pass
     return {"y": "yes", "n": "no", "u": "unknown"}[reply]
+
+
+def _fi(row: dict, ask: Ask, say: Say) -> str:
+    registry_country = row.get("registry_country")
+    if not registry_country:
+        say(f"  {_FI_HINT}")
+        return _three_way("fi_qualifies", ask)
+    if not in_fi_jurisdiction(registry_country):
+        say(f"  fi_qualifies: no (registry country {registry_country} is outside EEA/UK/CH)")
+        return "no"
+    say(f"  registry country {registry_country} is in EEA/UK/CH. {_TYPE_HINT}")
+    return _three_way("institution type qualifies", ask)
+
+
+def _country(row: dict, ask: Ask) -> str:
+    if row.get("registry_country"):
+        return row["registry_country"]
+    reply = ask(f"customer_country [{row['customer_country']}] ").strip().upper()
+    return reply or row["customer_country"]
 
 
 def _published(row: dict, ask: Ask) -> str:
@@ -98,9 +123,8 @@ def label_row(row: dict, ask: Ask, say: Say) -> dict:
         lifecycles = allowed_lifecycles(relationship)
         lifecycle = _choose("lifecycle_status", lifecycles, ask, say) if lifecycles else ""
         evidence = _choose("evidence_status", evidence_options(relationship, reason), ask, say)
-        fi = _fi(ask, say)
-        country = ask(f"customer_country [{row['customer_country']}] ").strip().upper()
-        country = country or row["customer_country"]
+        fi = _fi(row, ask, say)
+        country = _country(row, ask)
         label = Label(relationship, reason, lifecycle or None, evidence, fi, country or None)
         problems = validate(label)
         if not problems:

@@ -104,3 +104,19 @@ def test_enter_labels_the_next_unlabelled_row(tmp_path):
     rows = _read(path)
     assert rows[0]["relationship_type"] == "mention"
     assert rows[1]["relationship_type"] == "implementation"
+
+
+def test_registry_country_skips_the_country_question():
+    row = ROW | {"customer_lei": "X", "registry_country": "GB", "customer_country": "GB"}
+    shown = []
+    labelled = label_row(row, _scripted("n", "n", "y", "2", "1", "y", "m"), say=shown.append)
+    assert labelled["customer_country"] == "GB"
+    assert labelled["fi_qualifies"] == "yes"
+    assert any("institution type" in line for line in shown)
+
+
+def test_registry_country_outside_the_jurisdiction_sets_fi_no_without_asking():
+    row = ROW | {"customer_lei": "X", "registry_country": "IN", "customer_country": "IN"}
+    labelled = label_row(row, _scripted("n", "n", "y", "2", "1", "m"), say=lambda text: None)
+    assert labelled["fi_qualifies"] == "no"
+    assert labelled["customer_country"] == "IN"
