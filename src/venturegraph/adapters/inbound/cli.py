@@ -6,7 +6,7 @@ from pathlib import Path
 
 from venturegraph.adapters.agents.discovery_run import discover
 from venturegraph.adapters.inbound.label_cli import label_csv
-from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
 from venturegraph.adapters.outbound import customer_lookup
 from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.config import load_settings
@@ -50,6 +50,7 @@ def _registry(args: argparse.Namespace) -> None:
         lambda name: customer_lookup.find(name, timeout_s=settings.http_timeout_s),
         rematch=args.rematch,
         context=lambda row: mentions(cache.page(row["url"]).text, row["customer"]),
+        site=lambda row: link_for(cache.page(row["url"]).links, row["customer"]),
     )
 
 

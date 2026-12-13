@@ -1,6 +1,6 @@
 import csv
 
-from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
 from venturegraph.core.registry import Alias, Findings, RegistryEntity
 
 KINGDOM = RegistryEntity(
@@ -187,3 +187,34 @@ def test_enter_without_a_suggestion_does_not_search_again(tmp_path):
     lookup = lambda name: searched.append(name) or _found(OTHER)  # noqa: E731
     match_csv(path, lookup, ask=_scripted("", "", "0"), say=lambda t: None)
     assert searched == ["KB"]
+
+
+LINKS = (
+    ("financial services", "https://vendor.example/fs"),
+    ("ANZ", "https://www.anz.com/institutional/"),
+    ("Lloyds", "https://www.lloydsbank.com/business/"),
+)
+
+
+def test_link_for_is_the_first_link_whose_text_names_the_customer():
+    assert link_for(LINKS, "Lloyds") == "https://www.lloydsbank.com/business/"
+    assert link_for(LINKS, "anz") == "https://www.anz.com/institutional/"
+    assert link_for(LINKS, "HSBC") == ""
+    assert link_for((("PINGDOM", "https://p.example/"),), "ING") == ""
+
+
+def test_the_customers_site_is_shown_and_saved(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom Bank"}])
+    said = []
+    site = lambda row: "https://www.kingdom.bank/"  # noqa: E731
+    match_csv(path, lambda n: _found(KINGDOM), ask=_scripted("1"), say=said.append, site=site)
+    assert "  site:  https://www.kingdom.bank/" in said
+    assert _read(path)[0]["customer_site"] == "https://www.kingdom.bank/"
+
+
+def test_a_customer_the_article_does_not_link_is_flagged(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom Bank"}])
+    said = []
+    match_csv(path, lambda n: _found(KINGDOM), ask=_scripted("0"), say=said.append)
+    assert "  site:  none - the article does not link this customer" in said
+    assert _read(path)[0]["customer_site"] == ""
