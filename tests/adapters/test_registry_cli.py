@@ -1,11 +1,13 @@
 import csv
 
-from venturegraph.adapters.inbound.registry_cli import match_csv
-from venturegraph.core.registry import RegistryEntity
+from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.core.registry import Alias, Findings, RegistryEntity
 
-KINGDOM = RegistryEntity("2138004N9K31CATCK953", "KINGDOM BANK LIMITED", "GB")
+KINGDOM = RegistryEntity(
+    "2138004N9K31CATCK953", "KINGDOM BANK LIMITED", "GB", "Nottingham", "GENERAL", "ISSUED"
+)
 OTHER = RegistryEntity("984500A14FB6A3BA0W31", "OTHER CENTRE", "JO")
-BASE = {"vendor": "Temenos", "quote": "q", "customer_country": ""}
+BASE = {"vendor": "Temenos", "quote": "q", "customer_country": "", "url": "u"}
 
 
 def _csv(tmp_path, rows):
@@ -23,6 +25,10 @@ def _read(path):
         return list(csv.DictReader(f))
 
 
+def _found(*entities, aliases=()):
+    return Findings(list(aliases), list(entities))
+
+
 def _scripted(*answers):
     replies = iter(answers)
     return lambda prompt: next(replies)
@@ -32,8 +38,8 @@ def test_picked_match_fills_every_row_with_that_customer_and_asks_once(tmp_path)
     rows = [BASE | {"customer": "Kingdom Bank"}, BASE | {"customer": "Kingdom Bank"}]
     path = _csv(tmp_path, rows)
     searched = []
-    lookup = lambda name: searched.append(name) or [OTHER, KINGDOM]  # noqa: E731
-    match_csv(path, lookup, ask=_scripted("2"), say=lambda text: None)
+    lookup = lambda name: searched.append(name) or _found(OTHER, KINGDOM)  # noqa: E731
+    match_csv(path, lookup, ask=_scripted("1"), say=lambda text: None)
     for row in _read(path):
         assert row["customer_lei"] == KINGDOM.lei
         assert row["registry_name"] == KINGDOM.name
@@ -44,7 +50,7 @@ def test_picked_match_fills_every_row_with_that_customer_and_asks_once(tmp_path)
 
 def test_zero_records_no_match_and_keeps_the_country(tmp_path):
     path = _csv(tmp_path, [BASE | {"customer": "Unknown Bank", "customer_country": "CH"}])
-    match_csv(path, lambda name: [OTHER], ask=_scripted("0"), say=lambda text: None)
+    match_csv(path, lambda name: _found(OTHER), ask=_scripted("0"), say=lambda text: None)
     row = _read(path)[0]
     assert row["customer_lei"] == "none"
     assert row["registry_country"] == ""
@@ -53,7 +59,7 @@ def test_zero_records_no_match_and_keeps_the_country(tmp_path):
 
 def test_slash_searches_again_under_another_name(tmp_path):
     path = _csv(tmp_path, [BASE | {"customer": "KB"}])
-    results = {"KB": [OTHER], "Kingdom Bank": [KINGDOM]}
+    results = {"KB": _found(OTHER), "Kingdom Bank": _found(KINGDOM)}
     match_csv(path, results.get, ask=_scripted("/Kingdom Bank", "1"), say=lambda text: None)
     assert _read(path)[0]["customer_lei"] == KINGDOM.lei
 
@@ -61,14 +67,14 @@ def test_slash_searches_again_under_another_name(tmp_path):
 def test_rows_already_matched_are_skipped(tmp_path):
     done = BASE | {"customer": "Kingdom Bank", "customer_lei": KINGDOM.lei}
     path = _csv(tmp_path, [done])
-    match_csv(path, lambda name: [], ask=_scripted(), say=lambda text: None)
+    match_csv(path, lambda name: _found(), ask=_scripted(), say=lambda text: None)
     assert _read(path)[0]["customer_lei"] == KINGDOM.lei
 
 
 def test_q_stops_and_keeps_earlier_matches(tmp_path):
     rows = [BASE | {"customer": "Kingdom Bank"}, BASE | {"customer": "Other"}]
     path = _csv(tmp_path, rows)
-    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1", "q"), say=lambda text: None)
+    match_csv(path, lambda name: _found(KINGDOM), ask=_scripted("1", "q"), say=lambda text: None)
     first, second = _read(path)
     assert first["customer_lei"] == KINGDOM.lei
     assert second["customer_lei"] == ""
@@ -78,7 +84,7 @@ def test_a_match_that_changes_a_labelled_rows_country_sends_it_back_to_todo(tmp_
     labelled = BASE | {"customer": "Acme", "customer_country": "US", "labelled_by": "human"}
     path = _csv(tmp_path, [labelled])
     shown = []
-    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1"), say=shown.append)
+    match_csv(path, lambda name: _found(KINGDOM), ask=_scripted("1"), say=shown.append)
     row = _read(path)[0]
     assert row["customer_country"] == "GB"
     assert row["labelled_by"] == ""
@@ -88,7 +94,7 @@ def test_a_match_that_changes_a_labelled_rows_country_sends_it_back_to_todo(tmp_
 def test_a_match_with_the_same_country_keeps_the_label(tmp_path):
     labelled = BASE | {"customer": "Acme", "customer_country": "GB", "labelled_by": "human"}
     path = _csv(tmp_path, [labelled])
-    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1"), say=lambda text: None)
+    match_csv(path, lambda name: _found(KINGDOM), ask=_scripted("1"), say=lambda text: None)
     assert _read(path)[0]["labelled_by"] == "human"
 
 
@@ -96,8 +102,55 @@ def test_rematch_offers_an_already_matched_customer_again(tmp_path):
     done = BASE | {"customer": "Acme", "customer_lei": OTHER.lei, "registry_country": "JO"}
     path = _csv(tmp_path, [done, BASE | {"customer": "Unmatched"}])
     match_csv(
-        path, lambda name: [KINGDOM], ask=_scripted("1"), say=lambda text: None, rematch="Acme"
+        path,
+        lambda name: _found(KINGDOM),
+        ask=_scripted("1"),
+        say=lambda text: None,
+        rematch="Acme",
     )
     first, second = _read(path)
     assert first["customer_lei"] == KINGDOM.lei
     assert second["customer_lei"] == ""
+
+
+def test_enter_accepts_the_suggested_match(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom Bank"}])
+    match_csv(path, lambda name: _found(OTHER, KINGDOM), ask=_scripted(""), say=lambda t: None)
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_enter_without_a_suggestion_asks_again(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "KB"}])
+    match_csv(path, lambda name: _found(OTHER), ask=_scripted("", "0"), say=lambda t: None)
+    assert _read(path)[0]["customer_lei"] == "none"
+
+
+def test_screen_shows_context_aliases_details_and_reasons(tmp_path):
+    row = BASE | {"customer": "KB", "customer_country": "GB", "url": "https://example.com/a"}
+    path = _csv(tmp_path, [row])
+    alias = Alias("Kingdom Bank", "British specialist bank", (KINGDOM.lei,))
+    shown = []
+    match_csv(
+        path,
+        lambda name: _found(OTHER, KINGDOM, aliases=[alias]),
+        ask=_scripted(""),
+        say=shown.append,
+        context=lambda r: ["KB, a specialist UK bank, went live."],
+    )
+    text = "\n".join(shown)
+    assert "https://example.com/a" in text
+    assert "KB, a specialist UK bank, went live." in text
+    assert "British specialist bank" in text
+    assert "Nottingham, GB" in text
+    assert "via Wikidata, name match, country match" in text
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_mentions_returns_up_to_three_sentences_naming_the_customer():
+    text = "Intro. ANZ joined. Nothing here. anz again! Third ANZ. Fourth ANZ."
+    assert mentions(text, "ANZ") == ["ANZ joined.", "anz again!", "Third ANZ."]
+
+
+def test_mentions_treat_line_breaks_as_sentence_ends():
+    text = "A collaborative proof of concept\nWorking with ANZ, Microsoft built a POC.\nANZ"
+    assert mentions(text, "ANZ") == ["Working with ANZ, Microsoft built a POC.", "ANZ"]

@@ -1,35 +1,74 @@
+import re
 from collections.abc import Callable
 from pathlib import Path
 
 from venturegraph.adapters.inbound import evidence_csv
-from venturegraph.core.registry import RegistryEntity
+from venturegraph.core.registry import Findings, Ranked, RegistryEntity, rank, suggested
 
-Lookup = Callable[[str], list[RegistryEntity]]
+Lookup = Callable[[str], Findings]
+Context = Callable[[dict], list[str]]
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
 
 REGISTRY_COLUMNS = ["customer_lei", "registry_name", "registry_country"]
-
-
+_SHOWN = 10
 _QUIT = object()
 
 
-def _pick(customer: str, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
+def mentions(text: str, name: str, limit: int = 3) -> list[str]:
+    """Sentences of the text that name the customer, case ignored."""
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
+    return [s.strip() for s in sentences if name.casefold() in s.casefold()][:limit]
+
+
+def _no_context(row: dict) -> list[str]:
+    return []
+
+
+def _show_row(row: dict, context: Context, say: Say) -> None:
+    say(f"\n{row['customer']}  (vendor {row['vendor']})")
+    say(f"  url:   {row['url']}")
+    say(f"  quote: {row['quote']}")
+    for sentence in context(row):
+        say(f"  page:  {sentence}")
+    say(f"  extracted country: {row['customer_country'] or '-'}")
+
+
+def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> None:
+    for alias in findings.aliases:
+        lei = f"  LEI {', '.join(alias.leis)}" if alias.leis else ""
+        say(f"  wikidata: {alias.label} - {alias.description}{lei}")
+    say(f"GLEIF matches for {name!r}:")
+    top = suggested(ranked)
+    for n, (entity, reasons) in enumerate(ranked[:_SHOWN], 1):
+        mark = "*" if entity == top else " "
+        place = f"{entity.city}, {entity.country}" if entity.city else entity.country
+        why = f"  ({', '.join(reasons)})" if reasons else ""
+        say(f"  {n:>2}{mark} {entity.name}  {place}  {entity.category} {entity.status}{why}")
+
+
+def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
+    customer = row["customer"]
     name = customer
     while True:
-        candidates = lookup(name)
-        say(f"\nGLEIF matches for {name!r}:")
-        for n, entity in enumerate(candidates, 1):
-            say(f"  {n}  {entity.name}  ({entity.country})  {entity.lei}")
-        reply = ask("number, 0 = no match, /name = search again, q = quit > ").strip()
+        findings = lookup(name)
+        names = [customer, name, *(alias.label for alias in findings.aliases)]
+        linked = {lei for alias in findings.aliases for lei in alias.leis}
+        ranked = rank(findings.entities, names, row["customer_country"], linked)[:_SHOWN]
+        _show_findings(name, findings, ranked, say)
+        top = suggested(ranked)
+        enter = "Enter = * suggested, " if top else ""
+        reply = ask(f"{enter}number, 0 = no match, /name = search again, q = quit > ").strip()
         if reply == "q":
             return _QUIT
+        if reply == "" and top:
+            return top
         if reply.startswith("/"):
             name = reply[1:].strip() or customer
         elif reply == "0":
             return None
-        elif reply.isdigit() and 1 <= int(reply) <= len(candidates):
-            return candidates[int(reply) - 1]
+        elif reply.isdigit() and 1 <= int(reply) <= len(ranked):
+            return ranked[int(reply) - 1][0]
 
 
 def _apply(row: dict, entity: RegistryEntity | None, say: Say) -> dict:
@@ -51,7 +90,12 @@ def _apply(row: dict, entity: RegistryEntity | None, say: Say) -> dict:
 
 
 def match_csv(
-    path: Path, lookup: Lookup, ask: Ask = input, say: Say = print, rematch: str = ""
+    path: Path,
+    lookup: Lookup,
+    ask: Ask = input,
+    say: Say = print,
+    rematch: str = "",
+    context: Context = _no_context,
 ) -> None:
     """Matches each unmatched customer, or only `rematch`, to a GLEIF entity once.
 
@@ -63,8 +107,8 @@ def match_csv(
     say(f"{len(customers)} customers to match.")
     for customer in customers:
         sample = next(r for r in rows if r["customer"] == customer)
-        say(f"\n{customer}  (vendor {sample['vendor']})\n  quote: {sample['quote']}")
-        entity = _pick(customer, lookup, ask, say)
+        _show_row(sample, context, say)
+        entity = _pick(sample, lookup, ask, say)
         if entity is _QUIT:
             return
         rows = [_apply(r, entity, say) if r["customer"] == customer else r for r in rows]

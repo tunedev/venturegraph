@@ -6,8 +6,9 @@ from pathlib import Path
 
 from venturegraph.adapters.agents.discovery_run import discover
 from venturegraph.adapters.inbound.label_cli import label_csv
-from venturegraph.adapters.inbound.registry_cli import match_csv
-from venturegraph.adapters.outbound import gleif
+from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.adapters.outbound import customer_lookup
+from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.config import load_settings
 
 
@@ -42,9 +43,14 @@ def _discover(args: argparse.Namespace) -> None:
 
 
 def _registry(args: argparse.Namespace) -> None:
-    timeout_s = load_settings().http_timeout_s
-    lookup = lambda name: gleif.search(name, timeout_s=timeout_s)  # noqa: E731
-    match_csv(args.csv, lookup, rematch=args.rematch)
+    settings = load_settings()
+    cache = PageCache(settings.cache_dir, settings.http_timeout_s)
+    match_csv(
+        args.csv,
+        lambda name: customer_lookup.find(name, timeout_s=settings.http_timeout_s),
+        rematch=args.rematch,
+        context=lambda row: mentions(cache.page(row["url"]).text, row["customer"]),
+    )
 
 
 def main() -> None:
