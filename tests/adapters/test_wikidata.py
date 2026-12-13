@@ -21,8 +21,13 @@ def test_entities_keep_financial_and_corporate_kinds_only():
     assert [a.label for a in aliases] == ["Australia and New Zealand Banking Group", "Lloyds Bank"]
 
 
-def test_entities_carry_their_lei():
+def test_entities_carry_their_lei_and_sites():
     aliases = parse_entities(_body("entities.json"), ["Q1152847"])
     assert aliases == [
-        Alias("Lloyds Bank", "British retail and commercial bank", ("H7FNTJ4851HG0EXQ1Z70",))
+        Alias(
+            "Lloyds Bank",
+            "British retail and commercial bank",
+            ("H7FNTJ4851HG0EXQ1Z70",),
+            ("https://lloydsbank.com/", "https://branches.lloydsbank.com/"),
+        )
     ]

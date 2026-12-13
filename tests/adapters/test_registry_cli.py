@@ -218,3 +218,19 @@ def test_a_customer_the_article_does_not_link_is_flagged(tmp_path):
     match_csv(path, lambda n: _found(KINGDOM), ask=_scripted("0"), say=said.append)
     assert "  site:  none - the article does not link this customer" in said
     assert _read(path)[0]["customer_site"] == ""
+
+
+def test_the_alias_whose_website_the_article_links_is_suggested(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom"}])
+    alias = Alias("Kingdom Bank", "British bank", (KINGDOM.lei,), ("https://kingdom.bank/",))
+    rival = RegistryEntity("RIVAL0000000000000000", "KINGDOM", "GB", status="ISSUED")
+    shown = []
+    match_csv(
+        path,
+        lambda name: _found(rival, KINGDOM, aliases=[alias]),
+        ask=_scripted(""),
+        say=shown.append,
+        site=lambda r: "https://www.kingdom.bank/savings",
+    )
+    assert "site match, via Wikidata" in "\n".join(shown)
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei

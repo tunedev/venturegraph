@@ -85,3 +85,41 @@ def test_a_lapsed_or_inactive_top_candidate_is_not_suggested():
 def test_dotted_and_slashed_legal_forms_still_match_by_name(legal_name, common_name):
     entity = RegistryEntity("X", legal_name, "DK", "", "GENERAL", "ISSUED")
     assert rank([entity], [common_name], "", set())[0][1] == ["name match"]
+
+
+from venturegraph.core.registry import same_site  # noqa: E402
+
+
+@pytest.mark.parametrize(
+    ("link", "site"),
+    [
+        ("https://www.business.hsbc.com/", "https://hsbc.com/"),
+        ("https://www.lloydsbank.com/business/home.html", "https://lloydsbank.com/"),
+        ("https://www.anz.com/institutional/", "https://www.anz.com"),
+    ],
+)
+def test_a_link_on_the_site_or_a_subdomain_is_the_same_site(link, site):
+    assert same_site(link, site)
+
+
+@pytest.mark.parametrize(
+    ("link", "site"),
+    [
+        ("https://www.lloydsbank.com/", "https://lloydsbankinggroup.com/"),
+        ("https://www.anz.com/institutional/", "https://www.anz.com.au/"),
+        ("", "https://hsbc.com/"),
+    ],
+)
+def test_other_domains_are_not_the_same_site(link, site):
+    assert not same_site(link, site)
+
+
+LB_GROUP = RegistryEntity("549300PPXHEU2JF0AM85", "LLOYDS BANKING GROUP PLC", "GB", status="ISSUED")
+LB_BANK = RegistryEntity("H7FNTJ4851HG0EXQ1Z70", "LLOYDS BANK PLC", "GB", status="ISSUED")
+
+
+def test_the_entity_on_the_articles_linked_site_ranks_first_and_breaks_a_tie():
+    linked = {LB_GROUP.lei, LB_BANK.lei}
+    ranked = rank([LB_GROUP, LB_BANK], ["Lloyds"], "", linked, site_leis={LB_BANK.lei})
+    assert ranked[0] == (LB_BANK, ["site match", "via Wikidata"])
+    assert suggested(ranked) == LB_BANK

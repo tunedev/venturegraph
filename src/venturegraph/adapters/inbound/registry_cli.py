@@ -3,7 +3,15 @@ from collections.abc import Callable
 from pathlib import Path
 
 from venturegraph.adapters.inbound import evidence_csv
-from venturegraph.core.registry import Findings, Ranked, RegistryEntity, rank, suggested, tied
+from venturegraph.core.registry import (
+    Findings,
+    Ranked,
+    RegistryEntity,
+    rank,
+    same_site,
+    suggested,
+    tied,
+)
 
 Lookup = Callable[[str], Findings]
 Context = Callable[[dict], list[str]]
@@ -68,7 +76,14 @@ def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> N
         say("  1 and 2 are tied on every reason: choose by number.")
 
 
-def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
+def _on_site(findings: Findings, link: str) -> set[str]:
+    on_site = (a for a in findings.aliases if any(same_site(link, s) for s in a.sites))
+    return {lei for alias in on_site for lei in alias.leis}
+
+
+def _pick(
+    row: dict, link: str, lookup: Lookup, ask: Ask, say: Say
+) -> RegistryEntity | None | object:
     customer = row["customer"]
     name, searched = customer, None
     while True:
@@ -76,7 +91,9 @@ def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | Non
             findings = lookup(name)
             names = [customer, name, *(alias.label for alias in findings.aliases)]
             linked = {lei for alias in findings.aliases for lei in alias.leis}
-            ranked = rank(findings.entities, names, row["customer_country"], linked)[:_SHOWN]
+            on_site = _on_site(findings, link)
+            hint = row["customer_country"]
+            ranked = rank(findings.entities, names, hint, linked, on_site)[:_SHOWN]
             top = suggested(ranked)
             _show_findings(name, findings, ranked, say)
             searched = name
@@ -135,7 +152,7 @@ def match_csv(
         sample = next(r for r in rows if r["customer"] == customer)
         linked = site(sample)
         _show_row(sample, context, linked, say)
-        entity = _pick(sample, lookup, ask, say)
+        entity = _pick(sample, linked, lookup, ask, say)
         if entity is _QUIT:
             return
         rows = [_apply(r, entity, linked, say) if r["customer"] == customer else r for r in rows]

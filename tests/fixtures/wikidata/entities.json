@@ -51,7 +51,30 @@
     }
    },
    "claims": {
-    "P1278": []
+    "P1278": [],
+    "P856": [
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://www.anz.com.au/"
+       }
+      }
+     },
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://www.anz.com"
+       }
+      }
+     },
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://www.anz.co.nz/"
+       }
+      }
+     }
+    ]
    }
   },
   "Q15751460": {
@@ -69,7 +92,16 @@
     }
    },
    "claims": {
-    "P1278": []
+    "P1278": [],
+    "P856": [
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://onlinelibrary.wiley.com/journal/14452197"
+       }
+      }
+     }
+    ]
    }
   },
   "Q614274": {
@@ -102,6 +134,15 @@
       "type": "statement",
       "id": "Q614274$E343E158-0FF9-469C-A0BF-01266ABE0823",
       "rank": "normal"
+     }
+    ],
+    "P856": [
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://www.anzegem.be/"
+       }
+      }
      }
     ]
    }
@@ -158,6 +199,22 @@
         ]
        }
       ]
+     }
+    ],
+    "P856": [
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://lloydsbank.com/"
+       }
+      }
+     },
+     {
+      "mainsnak": {
+       "datavalue": {
+        "value": "https://branches.lloydsbank.com/"
+       }
+      }
      }
     ]
    }
