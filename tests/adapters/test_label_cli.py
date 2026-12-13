@@ -44,3 +44,63 @@ def test_unnamed_customer_skips_lifecycle_and_fixes_evidence():
     assert labelled["unclassified_reason"] == "insufficient_evidence"
     assert labelled["lifecycle_status"] == ""
     assert labelled["evidence_status"] == "insufficient"
+
+
+def _csv(tmp_path, rows):
+    import csv
+
+    path = tmp_path / "evidence.csv"
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list({k: None for r in rows for k in r}), restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def _read(path):
+    import csv
+
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+IMPLEMENTATION = ("n", "n", "y", "2", "1", "y", "", "m")
+
+
+def test_picks_an_already_labelled_row_by_number_and_relabels_it(tmp_path):
+    from venturegraph.adapters.inbound.label_cli import label_csv
+
+    done = ROW | {"customer": "Done Bank", "relationship_type": "mention", "labelled_by": "human"}
+    path = _csv(tmp_path, [ROW, done])
+    shown = []
+    label_csv(path, ask=_scripted("2", *IMPLEMENTATION, "q"), say=shown.append)
+    rows = _read(path)
+    assert rows[1]["relationship_type"] == "implementation"
+    assert rows[0]["labelled_by"] == ""
+    assert any("current: mention" in line for line in shown)
+
+
+def test_pages_through_rows_and_filters_by_search(tmp_path):
+    from venturegraph.adapters.inbound.label_cli import label_csv
+
+    rows = [ROW | {"customer": f"Bank {i:02d}"} for i in range(1, 13)]
+    path = _csv(tmp_path, rows)
+    shown = []
+    label_csv(path, ask=_scripted("n", "/bank 03", "q"), say=shown.append, page_size=10)
+    text = "\n".join(shown)
+    first_page, rest = text.split("page 2/2", 1)
+    assert "Bank 10" in first_page and "Bank 11" not in first_page
+    assert "Bank 11" in rest.split("page 1/1")[0]
+    assert "Bank 03" in rest.split("page 1/1")[1]
+    assert "Bank 04" not in rest.split("page 1/1")[1]
+
+
+def test_enter_labels_the_next_unlabelled_row(tmp_path):
+    from venturegraph.adapters.inbound.label_cli import label_csv
+
+    done = ROW | {"customer": "Done Bank", "relationship_type": "mention", "labelled_by": "human"}
+    path = _csv(tmp_path, [done, ROW])
+    label_csv(path, ask=_scripted("", *IMPLEMENTATION, "q"), say=lambda text: None)
+    rows = _read(path)
+    assert rows[0]["relationship_type"] == "mention"
+    assert rows[1]["relationship_type"] == "implementation"

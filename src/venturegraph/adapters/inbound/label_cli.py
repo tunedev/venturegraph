@@ -38,6 +38,8 @@ def _show(row: dict, say: Say) -> None:
         f"  date in text: {row['published_at'] or '-'}   metadata date: "
         f"{row['metadata_published_at'] or '-'}"
     )
+    if row.get("labelled_by"):
+        say(f"  current: {_summary(row)}  country={row['customer_country'] or '-'}")
     for tip in cue_tips(row["quote"]):
         say(f"  tip: {tip}")
 
@@ -75,7 +77,7 @@ def _fi(ask: Ask, say: Say) -> str:
 
 
 def _published(row: dict, ask: Ask) -> str:
-    prompt = "published_at: Enter keeps the text date, m = metadata date, - = none, or YYYY-MM-DD "
+    prompt = "published_at: Enter keeps current, m = metadata date, - = none, or YYYY-MM-DD "
     while True:
         reply = ask(prompt).strip()
         if reply == "":
@@ -117,19 +119,81 @@ def label_row(row: dict, ask: Ask, say: Say) -> dict:
         say("  Relabel this row.")
 
 
-def label_csv(path: Path, ask: Ask = input, say: Say = print) -> None:
-    """Labels every row without labelled_by, saving the file after each row."""
+_HELP = (
+    "number = label or relabel that row  Enter = next unlabelled  n/p = page  "
+    "t/d/a = todo/done/all  /text = search, / clears  q = quit"
+)
+
+
+def _load(path: Path) -> tuple[list[str], list[dict]]:
     with path.open() as f:
         reader = csv.DictReader(f)
         columns = list(reader.fieldnames or [])
         rows = list(reader)
-    columns += [c for c in LABEL_COLUMNS if c not in columns]
-    todo = [i for i, row in enumerate(rows) if not row.get("labelled_by")]
-    say(f"{len(todo)} of {len(rows)} rows to label. Ctrl-C stops; progress is saved.")
-    for n, i in enumerate(todo, 1):
-        say(f"\n[{n}/{len(todo)}]")
-        rows[i] = label_row(rows[i], ask, say)
-        with path.open("w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=columns)
-            writer.writeheader()
-            writer.writerows(rows)
+    return columns + [c for c in LABEL_COLUMNS if c not in columns], rows
+
+
+def _save(path: Path, columns: list[str], rows: list[dict]) -> None:
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns, restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def _done(row: dict) -> bool:
+    return bool(row.get("labelled_by"))
+
+
+def _summary(row: dict) -> str:
+    if not _done(row):
+        return ""
+    parts = [row["relationship_type"], row.get("lifecycle_status"), row.get("evidence_status")]
+    return " / ".join(p for p in parts if p) + f"  fi={row.get('fi_qualifies') or '-'}"
+
+
+def _visible(rows: list[dict], status: str, search: str) -> list[int]:
+    wanted = {"all": (True, False), "todo": (False,), "done": (True,)}[status]
+    return [
+        i
+        for i, row in enumerate(rows)
+        if _done(row) in wanted and search in f"{row['vendor']} {row['customer']}".lower()
+    ]
+
+
+def _render(rows: list[dict], shown: list[int], page: int, pages: int, say: Say) -> None:
+    todo = sum(not _done(row) for row in rows)
+    say(f"\n{todo} of {len(rows)} rows to label   page {page + 1}/{pages}")
+    for i in shown:
+        status = "done" if _done(rows[i]) else "todo"
+        name = f"{rows[i]['vendor']} -> {rows[i]['customer']}"
+        say(f"  {i + 1:>3}  {status}  {name[:60]:<60}  {_summary(rows[i])}")
+    say(_HELP)
+
+
+def label_csv(path: Path, ask: Ask = input, say: Say = print, page_size: int = 10) -> None:
+    """Pages through the rows and labels or relabels the one picked, saving after each."""
+    columns, rows = _load(path)
+    status, search, page = "all", "", 0
+    while True:
+        visible = _visible(rows, status, search)
+        pages = max(1, -(-len(visible) // page_size))
+        page = min(page, pages - 1)
+        _render(rows, visible[page * page_size : (page + 1) * page_size], page, pages, say)
+        reply = ask("> ").strip()
+        if reply == "q":
+            return
+        if reply in ("n", "p"):
+            page = max(0, page + (1 if reply == "n" else -1))
+        elif reply in ("t", "d", "a"):
+            status, page = {"t": "todo", "d": "done", "a": "all"}[reply], 0
+        elif reply.startswith("/"):
+            search, page = reply[1:].strip().lower(), 0
+        elif reply == "" or (reply.isdigit() and 1 <= int(reply) <= len(rows)):
+            pick = (
+                int(reply) - 1 if reply else next((i for i in visible if not _done(rows[i])), None)
+            )
+            if pick is None:
+                say("No unlabelled rows in this view.")
+                continue
+            rows[pick] = label_row(rows[pick], ask, say)
+            _save(path, columns, rows)
