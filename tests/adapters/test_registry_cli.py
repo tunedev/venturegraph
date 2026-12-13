@@ -63,3 +63,12 @@ def test_rows_already_matched_are_skipped(tmp_path):
     path = _csv(tmp_path, [done])
     match_csv(path, lambda name: [], ask=_scripted(), say=lambda text: None)
     assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_q_stops_and_keeps_earlier_matches(tmp_path):
+    rows = [BASE | {"customer": "Kingdom Bank"}, BASE | {"customer": "Other"}]
+    path = _csv(tmp_path, rows)
+    match_csv(path, lambda name: [KINGDOM], ask=_scripted("1", "q"), say=lambda text: None)
+    first, second = _read(path)
+    assert first["customer_lei"] == KINGDOM.lei
+    assert second["customer_lei"] == ""

@@ -11,14 +11,19 @@ Say = Callable[[str], None]
 REGISTRY_COLUMNS = ["customer_lei", "registry_name", "registry_country"]
 
 
-def _pick(customer: str, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None:
+_QUIT = object()
+
+
+def _pick(customer: str, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
     name = customer
     while True:
         candidates = lookup(name)
         say(f"\nGLEIF matches for {name!r}:")
         for n, entity in enumerate(candidates, 1):
             say(f"  {n}  {entity.name}  ({entity.country})  {entity.lei}")
-        reply = ask("number, 0 = no match, /name = search again > ").strip()
+        reply = ask("number, 0 = no match, /name = search again, q = quit > ").strip()
+        if reply == "q":
+            return _QUIT
         if reply.startswith("/"):
             name = reply[1:].strip() or customer
         elif reply == "0":
@@ -47,5 +52,7 @@ def match_csv(path: Path, lookup: Lookup, ask: Ask = input, say: Say = print) ->
         sample = next(r for r in rows if r["customer"] == customer)
         say(f"\n{customer}  (vendor {sample['vendor']})\n  quote: {sample['quote']}")
         entity = _pick(customer, lookup, ask, say)
+        if entity is _QUIT:
+            return
         rows = [_apply(r, entity) if r["customer"] == customer else r for r in rows]
         evidence_csv.save(path, columns, rows)
