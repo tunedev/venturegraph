@@ -11,8 +11,14 @@
       "language": "ar"
      },
      "legalAddress": {
+      "city": "Amman",
       "country": "JO"
-     }
+     },
+     "category": "GENERAL",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
     }
    }
   },
@@ -27,8 +33,14 @@
       "language": "en"
      },
      "legalAddress": {
+      "city": "Nottingham",
       "country": "GB"
-     }
+     },
+     "category": "GENERAL",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
     }
    }
   },
@@ -43,8 +55,124 @@
       "language": "en"
      },
      "legalAddress": {
+      "city": "London",
       "country": "GB"
-     }
+     },
+     "category": "GENERAL",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "254900QTCVYX2JDDQQ02",
+   "attributes": {
+    "lei": "254900QTCVYX2JDDQQ02",
+    "entity": {
+     "legalName": {
+      "name": "ANZ Wholesale - No. 8 Fund",
+      "language": "en"
+     },
+     "legalAddress": {
+      "city": "Auckland",
+      "country": "NZ"
+     },
+     "category": "FUND",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "549300DB71KUWU7B4553",
+   "attributes": {
+    "lei": "549300DB71KUWU7B4553",
+    "entity": {
+     "legalName": {
+      "name": "SIL Pacific Basin Share Fund",
+      "language": "en"
+     },
+     "legalAddress": {
+      "city": "Auckland",
+      "country": "NZ"
+     },
+     "category": "FUND",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "LAPSED"
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "9BNGMYFQFPUWSOPI2T05",
+   "attributes": {
+    "lei": "9BNGMYFQFPUWSOPI2T05",
+    "entity": {
+     "legalName": {
+      "name": "ANZ AUSTRALIAN STAFF SUPERANNUATION SCHEME",
+      "language": "en"
+     },
+     "legalAddress": {
+      "city": "Melbourne",
+      "country": "AU"
+     },
+     "category": "GENERAL",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "984500F8FS1C3B9A1C17",
+   "attributes": {
+    "lei": "984500F8FS1C3B9A1C17",
+    "entity": {
+     "legalName": {
+      "name": "سكاي سكيب رياليتي للعقارات ذ.م.م",
+      "language": "ar"
+     },
+     "legalAddress": {
+      "city": "Dubai",
+      "country": "AE"
+     },
+     "category": "GENERAL",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "LAPSED"
+    }
+   }
+  },
+  {
+   "type": "lei-records",
+   "id": "254900ABHCIW8WHAHB97",
+   "attributes": {
+    "lei": "254900ABHCIW8WHAHB97",
+    "entity": {
+     "legalName": {
+      "name": "ANZ Wholesale Australasian Fixed Interest Fund",
+      "language": "en"
+     },
+     "legalAddress": {
+      "city": "Auckland",
+      "country": "NZ"
+     },
+     "category": "FUND",
+     "status": "ACTIVE"
+    },
+    "registration": {
+     "status": "ISSUED"
     }
    }
   }
