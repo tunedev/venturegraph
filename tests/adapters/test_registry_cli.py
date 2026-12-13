@@ -1,0 +1,65 @@
+import csv
+
+from venturegraph.adapters.inbound.registry_cli import match_csv
+from venturegraph.core.registry import RegistryEntity
+
+KINGDOM = RegistryEntity("2138004N9K31CATCK953", "KINGDOM BANK LIMITED", "GB")
+OTHER = RegistryEntity("984500A14FB6A3BA0W31", "OTHER CENTRE", "JO")
+BASE = {"vendor": "Temenos", "quote": "q", "customer_country": ""}
+
+
+def _csv(tmp_path, rows):
+    path = tmp_path / "evidence.csv"
+    columns = list({k: None for r in rows for k in r})
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=columns, restval="")
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def _read(path):
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def _scripted(*answers):
+    replies = iter(answers)
+    return lambda prompt: next(replies)
+
+
+def test_picked_match_fills_every_row_with_that_customer_and_asks_once(tmp_path):
+    rows = [BASE | {"customer": "Kingdom Bank"}, BASE | {"customer": "Kingdom Bank"}]
+    path = _csv(tmp_path, rows)
+    searched = []
+    lookup = lambda name: searched.append(name) or [OTHER, KINGDOM]  # noqa: E731
+    match_csv(path, lookup, ask=_scripted("2"), say=lambda text: None)
+    for row in _read(path):
+        assert row["customer_lei"] == KINGDOM.lei
+        assert row["registry_name"] == KINGDOM.name
+        assert row["registry_country"] == "GB"
+        assert row["customer_country"] == "GB"
+    assert searched == ["Kingdom Bank"]
+
+
+def test_zero_records_no_match_and_keeps_the_country(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Unknown Bank", "customer_country": "CH"}])
+    match_csv(path, lambda name: [OTHER], ask=_scripted("0"), say=lambda text: None)
+    row = _read(path)[0]
+    assert row["customer_lei"] == "none"
+    assert row["registry_country"] == ""
+    assert row["customer_country"] == "CH"
+
+
+def test_slash_searches_again_under_another_name(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "KB"}])
+    results = {"KB": [OTHER], "Kingdom Bank": [KINGDOM]}
+    match_csv(path, results.get, ask=_scripted("/Kingdom Bank", "1"), say=lambda text: None)
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_rows_already_matched_are_skipped(tmp_path):
+    done = BASE | {"customer": "Kingdom Bank", "customer_lei": KINGDOM.lei}
+    path = _csv(tmp_path, [done])
+    match_csv(path, lambda name: [], ask=_scripted(), say=lambda text: None)
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei

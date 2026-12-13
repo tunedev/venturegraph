@@ -5,6 +5,8 @@ from pathlib import Path
 
 from venturegraph.adapters.agents.discovery_run import discover
 from venturegraph.adapters.inbound.label_cli import label_csv
+from venturegraph.adapters.inbound.registry_cli import match_csv
+from venturegraph.adapters.outbound import gleif
 from venturegraph.config import load_settings
 
 
@@ -38,6 +40,11 @@ def _discover(args: argparse.Namespace) -> None:
     print(" ".join(f"{k}={v}" for k, v in totals.items()))
 
 
+def _registry(args: argparse.Namespace) -> None:
+    timeout_s = load_settings().http_timeout_s
+    match_csv(args.csv, lambda name: gleif.search(name, timeout_s=timeout_s))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="venturegraph")
     commands = parser.add_subparsers(required=True)
@@ -48,5 +55,8 @@ def main() -> None:
     label_cmd = commands.add_parser("label", help="label evidence rows with the guide's rules")
     label_cmd.add_argument("--csv", required=True, type=Path)
     label_cmd.set_defaults(handler=lambda args: label_csv(args.csv))
+    registry_cmd = commands.add_parser("registry", help="match customers to GLEIF entities")
+    registry_cmd.add_argument("--csv", required=True, type=Path)
+    registry_cmd.set_defaults(handler=_registry)
     args = parser.parse_args()
     args.handler(args)

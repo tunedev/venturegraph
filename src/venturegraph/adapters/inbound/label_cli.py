@@ -1,8 +1,8 @@
-import csv
 import re
 from collections.abc import Callable
 from pathlib import Path
 
+from venturegraph.adapters.inbound import evidence_csv
 from venturegraph.core.labelling import (
     DECISION_ORDER,
     FALLBACK,
@@ -125,21 +125,6 @@ _HELP = (
 )
 
 
-def _load(path: Path) -> tuple[list[str], list[dict]]:
-    with path.open() as f:
-        reader = csv.DictReader(f)
-        columns = list(reader.fieldnames or [])
-        rows = list(reader)
-    return columns + [c for c in LABEL_COLUMNS if c not in columns], rows
-
-
-def _save(path: Path, columns: list[str], rows: list[dict]) -> None:
-    with path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=columns, restval="")
-        writer.writeheader()
-        writer.writerows(rows)
-
-
 def _done(row: dict) -> bool:
     return bool(row.get("labelled_by"))
 
@@ -172,7 +157,7 @@ def _render(rows: list[dict], shown: list[int], page: int, pages: int, say: Say)
 
 def label_csv(path: Path, ask: Ask = input, say: Say = print, page_size: int = 10) -> None:
     """Pages through the rows and labels or relabels the one picked, saving after each."""
-    columns, rows = _load(path)
+    columns, rows = evidence_csv.load(path, LABEL_COLUMNS)
     status, search, page = "all", "", 0
     while True:
         visible = _visible(rows, status, search)
@@ -196,4 +181,4 @@ def label_csv(path: Path, ask: Ask = input, say: Say = print, page_size: int = 1
                 say("No unlabelled rows in this view.")
                 continue
             rows[pick] = label_row(rows[pick], ask, say)
-            _save(path, columns, rows)
+            evidence_csv.save(path, columns, rows)
