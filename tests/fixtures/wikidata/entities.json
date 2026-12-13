@@ -1,0 +1,166 @@
+{
+ "entities": {
+  "Q2012789": {
+   "id": "Q2012789",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Anerley railway station"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "railway station in Bromley, London, England, UK"
+    }
+   },
+   "claims": {
+    "P1278": []
+   }
+  },
+  "Q37081848": {
+   "id": "Q37081848",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Anz"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "family name"
+    }
+   },
+   "claims": {
+    "P1278": []
+   }
+  },
+  "Q714641": {
+   "id": "Q714641",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Australia and New Zealand Banking Group"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "Australian banking group"
+    }
+   },
+   "claims": {
+    "P1278": []
+   }
+  },
+  "Q15751460": {
+   "id": "Q15751460",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "ANZ Journal of Surgery"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "journal"
+    }
+   },
+   "claims": {
+    "P1278": []
+   }
+  },
+  "Q614274": {
+   "id": "Q614274",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Anzegem"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "municipality in West Flanders, Belgium"
+    }
+   },
+   "claims": {
+    "P1278": [
+     {
+      "mainsnak": {
+       "snaktype": "value",
+       "property": "P1278",
+       "hash": "d8e15b1cf0162fc12cd793a9511048fd3283f436",
+       "datavalue": {
+        "value": "549300Y790CTRJS07S55",
+        "type": "string"
+       },
+       "datatype": "external-id"
+      },
+      "type": "statement",
+      "id": "Q614274$E343E158-0FF9-469C-A0BF-01266ABE0823",
+      "rank": "normal"
+     }
+    ]
+   }
+  },
+  "Q1152847": {
+   "id": "Q1152847",
+   "labels": {
+    "en": {
+     "language": "en",
+     "value": "Lloyds Bank"
+    }
+   },
+   "descriptions": {
+    "en": {
+     "language": "en",
+     "value": "British retail and commercial bank"
+    }
+   },
+   "claims": {
+    "P1278": [
+     {
+      "mainsnak": {
+       "snaktype": "value",
+       "property": "P1278",
+       "hash": "01c618cddf1db8154038c6310c16716afc6cd781",
+       "datavalue": {
+        "value": "H7FNTJ4851HG0EXQ1Z70",
+        "type": "string"
+       },
+       "datatype": "external-id"
+      },
+      "type": "statement",
+      "id": "Q1152847$bd146677-499d-21e8-59a9-b7455908ec42",
+      "rank": "normal",
+      "references": [
+       {
+        "hash": "4f1bf093e54c8640653807a149834a45d565c51b",
+        "snaks": {
+         "P854": [
+          {
+           "snaktype": "value",
+           "property": "P854",
+           "hash": "70e145f9d9cc3ed4eb5c48842bb37142236e9547",
+           "datavalue": {
+            "value": "https://search.gleif.org/#/record/H7FNTJ4851HG0EXQ1Z70",
+            "type": "string"
+           },
+           "datatype": "url"
+          }
+         ]
+        },
+        "snaks-order": [
+         "P854"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

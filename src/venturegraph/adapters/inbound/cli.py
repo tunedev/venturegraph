@@ -1,0 +1,75 @@
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from venturegraph.adapters.agents.discovery_run import discover
+from venturegraph.adapters.inbound.label_cli import label_csv
+from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.adapters.outbound import customer_lookup
+from venturegraph.adapters.outbound.page_cache import PageCache
+from venturegraph.config import load_settings
+
+
+def _discover(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    started_at = datetime.now(UTC).isoformat()
+    print(f"config: {json.dumps(settings.effective())}")
+    result = discover(args.brief, settings)
+    with Path(args.out).open("a") as out:
+        for candidate in result.verified:
+            out.write(candidate.model_dump_json() + "\n")
+    u = result.usage
+    totals = {
+        "pages_read": result.pages_read,
+        "candidates": len(result.verified) + len(result.rejected),
+        "verified": len(result.verified),
+        "rejected_unverified": len(result.rejected),
+        "input_tokens": u.input_tokens,
+        "output_tokens": u.output_tokens,
+        "cost_usd": round(u.cost_usd, 6),
+    }
+    manifest = {
+        "config": settings.effective(),
+        "brief": args.brief,
+        "started_at": started_at,
+        "ended_at": datetime.now(UTC).isoformat(),
+        "totals": totals,
+    }
+    with Path(f"{args.out}.runs.jsonl").open("a") as runs:
+        runs.write(json.dumps(manifest) + "\n")
+    print(" ".join(f"{k}={v}" for k, v in totals.items()))
+
+
+def _registry(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    cache = PageCache(settings.cache_dir, settings.http_timeout_s)
+    match_csv(
+        args.csv,
+        lambda name: customer_lookup.find(name, timeout_s=settings.http_timeout_s),
+        rematch=args.rematch,
+        context=lambda row: mentions(cache.page(row["url"]).text, row["customer"]),
+    )
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="venturegraph")
+    commands = parser.add_subparsers(required=True)
+    discover_cmd = commands.add_parser("discover", help="collect evidence candidates")
+    discover_cmd.add_argument("--brief", required=True)
+    discover_cmd.add_argument("--out", required=True)
+    discover_cmd.set_defaults(handler=_discover)
+    label_cmd = commands.add_parser("label", help="label evidence rows with the guide's rules")
+    label_cmd.add_argument("--csv", required=True, type=Path)
+    label_cmd.set_defaults(handler=lambda args: label_csv(args.csv))
+    registry_cmd = commands.add_parser("registry", help="match customers to GLEIF entities")
+    registry_cmd.add_argument("--csv", required=True, type=Path)
+    registry_cmd.add_argument("--rematch", default="", help="customer name to match again")
+    registry_cmd.set_defaults(handler=_registry)
+    args = parser.parse_args()
+    try:
+        args.handler(args)
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. Anything already saved is kept.", file=sys.stderr)
+        sys.exit(130)
