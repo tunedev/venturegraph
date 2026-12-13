@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -61,4 +62,8 @@ def main() -> None:
     registry_cmd.add_argument("--rematch", default="", help="customer name to match again")
     registry_cmd.set_defaults(handler=_registry)
     args = parser.parse_args()
-    args.handler(args)
+    try:
+        args.handler(args)
+    except (KeyboardInterrupt, EOFError):
+        print("\nStopped. Anything already saved is kept.", file=sys.stderr)
+        sys.exit(130)
