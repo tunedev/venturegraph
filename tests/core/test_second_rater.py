@@ -84,3 +84,9 @@ def test_institution_type_is_compared_only_inside_the_fi_jurisdictions():
 def test_an_unlabelled_or_unrated_row_has_no_verdict():
     assert review(_rated(LABELLED | {"labelled_by": ""}, AGREE), 0.8) == {}
     assert flag(LABELLED, 0.8) == ""
+
+
+def test_a_mention_does_not_compare_lifecycle():
+    human = LABELLED | {"relationship_type": "mention", "lifecycle_status": "completed"}
+    answers = AGREE | {"relationship": ("mention", 0.9), "lifecycle_status": ("unknown", 0.9)}
+    assert "lifecycle_status" not in review(_rated(human, answers), 0.8)

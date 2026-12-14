@@ -70,7 +70,7 @@ def human_answers(row: dict) -> dict[str, str]:
     unclassified = row["relationship_type"] == "unclassified"
     relationship = row["unclassified_reason"] if unclassified else row["relationship_type"]
     answers = {"relationship": relationship, "evidence_status": row["evidence_status"]}
-    if not unclassified:
+    if not unclassified and row["relationship_type"] != "mention":
         answers["lifecycle_status"] = row["lifecycle_status"]
     if in_fi_jurisdiction(row.get("registry_country", "")):
         answers["institution_type"] = row["fi_qualifies"]
