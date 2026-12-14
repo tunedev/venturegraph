@@ -1,0 +1,61 @@
+import csv
+
+import pytest
+
+from venturegraph.adapters.inbound.rate_cli import rate_csv
+from venturegraph.core.second_rater import JEV_COLUMNS
+
+ANSWERS = {
+    "relationship": ("poc", 0.62),
+    "lifecycle_status": ("active", 0.91),
+    "evidence_status": ("supported", 0.97),
+    "institution_type": ("yes", 1.0),
+}
+ROW = {"vendor": "V", "customer": "C", "quote": "q", "url": "u", "relationship_type": ""}
+
+
+def _csv(tmp_path, rows):
+    path = tmp_path / "evidence.csv"
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list({k: None for r in rows for k in r}))
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def _read(path):
+    with path.open() as f:
+        return list(csv.DictReader(f))
+
+
+def test_rating_fills_the_jev_columns_and_leaves_the_label(tmp_path):
+    path = _csv(tmp_path, [ROW])
+    rate_csv(path, lambda row: ANSWERS, say=lambda text: None)
+    row = _read(path)[0]
+    assert [c for c in JEV_COLUMNS if row[c]] == JEV_COLUMNS
+    assert row["jev_relationship"] == "poc"
+    assert row["relationship_type"] == ""
+
+
+def test_rated_rows_are_skipped_unless_again(tmp_path):
+    path = _csv(tmp_path, [ROW])
+    rate_csv(path, lambda row: ANSWERS, say=lambda text: None)
+    calls = []
+    rate = lambda row: calls.append(row) or ANSWERS  # noqa: E731
+    rate_csv(path, rate, say=lambda text: None)
+    assert calls == []
+    rate_csv(path, rate, say=lambda text: None, again=True)
+    assert len(calls) == 1
+
+
+def test_a_failure_keeps_the_rows_rated_before_it(tmp_path):
+    path = _csv(tmp_path, [ROW, ROW | {"customer": "D"}])
+
+    def rate(row):
+        if row["customer"] == "D":
+            raise RuntimeError("down")
+        return ANSWERS
+
+    with pytest.raises(RuntimeError):
+        rate_csv(path, rate, say=lambda text: None)
+    assert [r["jev_relationship"] for r in _read(path)] == ["poc", ""]

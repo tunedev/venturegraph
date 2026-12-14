@@ -12,6 +12,9 @@ SETTINGS = Settings(
     http_timeout_s=1.0,
     cache_dir=Path("unused"),
     max_pages=1,
+    typesafe_api_key="",
+    jev_model="unused",
+    review_threshold=0.8,
 )
 
 

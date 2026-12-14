@@ -4,10 +4,13 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import httpx
+
 from venturegraph.adapters.agents.discovery_run import discover
 from venturegraph.adapters.inbound.label_cli import label_csv
+from venturegraph.adapters.inbound.rate_cli import rate_csv
 from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
-from venturegraph.adapters.outbound import customer_lookup
+from venturegraph.adapters.outbound import customer_lookup, jev_rater
 from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.config import load_settings
 
@@ -54,6 +57,30 @@ def _registry(args: argparse.Namespace) -> None:
     )
 
 
+def _rate(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    if not settings.typesafe_api_key:
+        sys.exit("TYPESAFE_API_KEY is not set in .env or the environment.")
+    cache = PageCache(settings.cache_dir, settings.http_timeout_s)
+    print(f"config: {json.dumps(settings.effective())}")
+
+    def rate(row: dict) -> dict:
+        text = jev_rater.state(row, cache.page(row["url"]).text)
+        return jev_rater.rate(
+            text,
+            api_key=settings.typesafe_api_key,
+            model=settings.jev_model,
+            timeout_s=settings.http_timeout_s,
+        )
+
+    try:
+        rate_csv(args.csv, rate, again=args.again)
+    except httpx.HTTPStatusError as error:
+        sys.exit(f"Jev refused a row ({error.response.status_code}): {error.response.text}")
+    except httpx.HTTPError as error:
+        sys.exit(f"Jev unreachable: {error}. Rows rated so far are saved.")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="venturegraph")
     commands = parser.add_subparsers(required=True)
@@ -68,6 +95,10 @@ def main() -> None:
     registry_cmd.add_argument("--csv", required=True, type=Path)
     registry_cmd.add_argument("--rematch", default="", help="customer name to match again")
     registry_cmd.set_defaults(handler=_registry)
+    rate_cmd = commands.add_parser("rate", help="ask Jev the label questions for each row")
+    rate_cmd.add_argument("--csv", required=True, type=Path)
+    rate_cmd.add_argument("--again", action="store_true", help="rate rated rows again")
+    rate_cmd.set_defaults(handler=_rate)
     args = parser.parse_args()
     try:
         args.handler(args)

@@ -1,0 +1,10 @@
+{
+  "model": "jev-1.14.0",
+  "answers": {
+    "relationship": {"type": "choice", "choice": "poc", "confidence": 0.62, "probabilities": {"poc": 0.7, "implementation": 0.2, "partnership": 0.1}},
+    "lifecycle_status": {"type": "choice", "choice": "active", "confidence": 0.91, "probabilities": {"active": 0.95, "planned": 0.05}},
+    "evidence_status": {"type": "choice", "choice": "supported", "confidence": 0.97, "probabilities": {"supported": 0.98, "insufficient": 0.02}},
+    "institution_type": {"type": "choice", "choice": "yes", "confidence": 1.0, "probabilities": {"yes": 1.0}}
+  },
+  "usage": {"input_tokens": 2310, "output_tokens": 160}
+}
