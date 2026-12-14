@@ -90,7 +90,9 @@ def main() -> None:
     discover_cmd.set_defaults(handler=_discover)
     label_cmd = commands.add_parser("label", help="label evidence rows with the guide's rules")
     label_cmd.add_argument("--csv", required=True, type=Path)
-    label_cmd.set_defaults(handler=lambda args: label_csv(args.csv))
+    label_cmd.set_defaults(
+        handler=lambda args: label_csv(args.csv, threshold=load_settings().review_threshold)
+    )
     registry_cmd = commands.add_parser("registry", help="match customers to GLEIF entities")
     registry_cmd.add_argument("--csv", required=True, type=Path)
     registry_cmd.add_argument("--rematch", default="", help="customer name to match again")

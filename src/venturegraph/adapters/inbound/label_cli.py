@@ -13,6 +13,7 @@ from venturegraph.core.labelling import (
     validate,
 )
 from venturegraph.core.registry import in_fi_jurisdiction
+from venturegraph.core.second_rater import flag, human_answers, review
 
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
@@ -31,7 +32,14 @@ _FI_HINT = (
 )
 
 
-def _show(row: dict, say: Say) -> None:
+def _show_jev(row: dict, threshold: float, say: Say) -> None:
+    verdicts = review(row, threshold)
+    for question, human in human_answers(row).items() if verdicts else ():
+        jev, confidence = row[f"jev_{question}"], row[f"jev_confidence_{question}"]
+        say(f"  jev: {question} {jev} ({confidence}) - you {human}  {verdicts[question]}")
+
+
+def _show(row: dict, threshold: float, say: Say) -> None:
     say(f"\n{row['vendor']} -> {row['customer']}")
     say(f"  url:   {row['url']}")
     say(f"  quote: {row['quote']}")
@@ -46,6 +54,7 @@ def _show(row: dict, say: Say) -> None:
             f"  registry: {row['registry_name']} ({row['registry_country']}) "
             f"{row['customer_lei']}   wrong? venturegraph registry --rematch NAME"
         )
+    _show_jev(row, threshold, say)
     for tip in cue_tips(row["quote"]):
         say(f"  tip: {tip}")
 
@@ -120,10 +129,13 @@ def _published(row: dict, ask: Ask) -> str:
             return reply
 
 
-def label_row(row: dict, ask: Ask, say: Say) -> dict:
-    """Walks one row through the guide's questions until the label is valid."""
+def label_row(row: dict, ask: Ask, say: Say, threshold: float = 0.8) -> dict:
+    """Walks one row through the guide's questions until the label is valid.
+
+    The second rater's answers are shown only for a row that already has a human label.
+    """
     while True:
-        _show(row, say)
+        _show(row, threshold, say)
         relationship, reason = _decide(ask)
         lifecycles = allowed_lifecycles(relationship)
         lifecycle = _choose("lifecycle_status", lifecycles, ask, say) if lifecycles else ""
@@ -150,7 +162,7 @@ def label_row(row: dict, ask: Ask, say: Say) -> dict:
 
 _HELP = (
     "number = label or relabel that row  Enter = next unlabelled  n/p = page  "
-    "t/d/a = todo/done/all  /text = search, / clears  q = quit"
+    "t/d/a/x = todo/done/all/jev review  /text = search, / clears  q = quit"
 )
 
 
@@ -165,41 +177,57 @@ def _summary(row: dict) -> str:
     return " / ".join(p for p in parts if p) + f"  fi={row.get('fi_qualifies') or '-'}"
 
 
-def _visible(rows: list[dict], status: str, search: str) -> list[int]:
-    wanted = {"all": (True, False), "todo": (False,), "done": (True,)}[status]
+def _in_view(row: dict, status: str, threshold: float) -> bool:
+    if status == "review":
+        return flag(row, threshold) in ("disagree", "low")
+    return _done(row) in {"all": (True, False), "todo": (False,), "done": (True,)}[status]
+
+
+def _visible(rows: list[dict], status: str, search: str, threshold: float) -> list[int]:
     return [
         i
         for i, row in enumerate(rows)
-        if _done(row) in wanted and search in f"{row['vendor']} {row['customer']}".lower()
+        if _in_view(row, status, threshold)
+        and search in f"{row['vendor']} {row['customer']}".lower()
     ]
 
 
-def _render(rows: list[dict], shown: list[int], page: int, pages: int, say: Say) -> None:
+def _render(
+    rows: list[dict], shown: list[int], page: int, pages: int, threshold: float, say: Say
+) -> None:
     todo = sum(not _done(row) for row in rows)
     say(f"\n{todo} of {len(rows)} rows to label   page {page + 1}/{pages}")
     for i in shown:
         status = "done" if _done(rows[i]) else "todo"
         name = f"{rows[i]['vendor']} -> {rows[i]['customer']}"
-        say(f"  {i + 1:>3}  {status}  {name[:60]:<60}  {_summary(rows[i])}")
+        verdict = flag(rows[i], threshold)
+        jev = f"  jev={verdict}" if verdict else ""
+        say(f"  {i + 1:>3}  {status}  {name[:60]:<60}  {_summary(rows[i])}{jev}")
     say(_HELP)
 
 
-def label_csv(path: Path, ask: Ask = input, say: Say = print, page_size: int = 10) -> None:
-    """Pages through the rows and labels or relabels the one picked, saving after each."""
+def label_csv(
+    path: Path, ask: Ask = input, say: Say = print, page_size: int = 10, threshold: float = 0.8
+) -> None:
+    """Pages through the rows and labels or relabels the one picked, saving after each.
+
+    Once saved, a rated row shows the second rater's answers beside the label.
+    """
     columns, rows = evidence_csv.load(path, LABEL_COLUMNS)
     status, search, page = "all", "", 0
     while True:
-        visible = _visible(rows, status, search)
+        visible = _visible(rows, status, search, threshold)
         pages = max(1, -(-len(visible) // page_size))
         page = min(page, pages - 1)
-        _render(rows, visible[page * page_size : (page + 1) * page_size], page, pages, say)
+        shown = visible[page * page_size : (page + 1) * page_size]
+        _render(rows, shown, page, pages, threshold, say)
         reply = ask("> ").strip()
         if reply == "q":
             return
         if reply in ("n", "p"):
             page = max(0, page + (1 if reply == "n" else -1))
-        elif reply in ("t", "d", "a"):
-            status, page = {"t": "todo", "d": "done", "a": "all"}[reply], 0
+        elif reply in ("t", "d", "a", "x"):
+            status, page = {"t": "todo", "d": "done", "a": "all", "x": "review"}[reply], 0
         elif reply.startswith("/"):
             search, page = reply[1:].strip().lower(), 0
         elif reply == "" or (reply.isdigit() and 1 <= int(reply) <= len(rows)):
@@ -209,5 +237,6 @@ def label_csv(path: Path, ask: Ask = input, say: Say = print, page_size: int = 1
             if pick is None:
                 say("No unlabelled rows in this view.")
                 continue
-            rows[pick] = label_row(rows[pick], ask, say)
+            rows[pick] = label_row(rows[pick], ask, say, threshold)
             evidence_csv.save(path, columns, rows)
+            _show_jev(rows[pick], threshold, say)
