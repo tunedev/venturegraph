@@ -59,3 +59,21 @@ def test_a_failure_keeps_the_rows_rated_before_it(tmp_path):
     with pytest.raises(RuntimeError):
         rate_csv(path, rate, say=lambda text: None)
     assert [r["jev_relationship"] for r in _read(path)] == ["poc", ""]
+
+
+def test_a_label_saved_by_another_command_mid_run_is_kept(tmp_path):
+    path = _csv(tmp_path, [ROW, ROW | {"customer": "D"}])
+
+    def rate(row):
+        rows = _read(path)
+        rows[1]["relationship_type"] = "implementation"
+        with path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        return ANSWERS
+
+    rate_csv(path, rate, say=lambda text: None)
+    rows = _read(path)
+    assert rows[1]["relationship_type"] == "implementation"
+    assert [r["jev_relationship"] for r in rows] == ["poc", "poc"]

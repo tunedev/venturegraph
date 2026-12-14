@@ -76,7 +76,10 @@ def _rate(args: argparse.Namespace) -> None:
     try:
         rate_csv(args.csv, rate, again=args.again)
     except httpx.HTTPStatusError as error:
-        sys.exit(f"Jev refused a row ({error.response.status_code}): {error.response.text}")
+        sys.exit(
+            f"Jev refused a row ({error.response.status_code}): {error.response.text}. "
+            "Rows rated so far are saved; run rate again to carry on."
+        )
     except httpx.HTTPError as error:
         sys.exit(f"Jev unreachable: {error}. Rows rated so far are saved.")
 

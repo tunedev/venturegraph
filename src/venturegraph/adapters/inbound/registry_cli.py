@@ -144,7 +144,7 @@ def match_csv(
     Records the site the article links for the customer. A labelled row whose country changes
     goes back to todo. Saves after each customer.
     """
-    columns, rows = evidence_csv.load(path, REGISTRY_COLUMNS)
+    _, rows = evidence_csv.load(path, REGISTRY_COLUMNS)
     pending = (r["customer"] for r in rows if rematch == r["customer"] or not r.get("customer_lei"))
     customers = [rematch] if rematch else list(dict.fromkeys(pending))
     say(f"{len(customers)} customers to match.")
@@ -155,5 +155,9 @@ def match_csv(
         entity = _pick(sample, linked, lookup, ask, say)
         if entity is _QUIT:
             return
-        rows = [_apply(r, entity, linked, say) if r["customer"] == customer else r for r in rows]
-        evidence_csv.save(path, columns, rows)
+        changes = {
+            i: evidence_csv.changed(r, _apply(r, entity, linked, say))
+            for i, r in enumerate(rows)
+            if r["customer"] == customer
+        }
+        rows = evidence_csv.update(path, changes, REGISTRY_COLUMNS)

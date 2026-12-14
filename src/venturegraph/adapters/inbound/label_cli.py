@@ -213,7 +213,7 @@ def label_csv(
 
     Once saved, a rated row shows the second rater's answers beside the label.
     """
-    columns, rows = evidence_csv.load(path, LABEL_COLUMNS)
+    _, rows = evidence_csv.load(path, LABEL_COLUMNS)
     status, search, page = "all", "", 0
     while True:
         visible = _visible(rows, status, search, threshold)
@@ -237,6 +237,7 @@ def label_csv(
             if pick is None:
                 say("No unlabelled rows in this view.")
                 continue
-            rows[pick] = label_row(rows[pick], ask, say, threshold)
-            evidence_csv.save(path, columns, rows)
+            labelled = label_row(rows[pick], ask, say, threshold)
+            cells = evidence_csv.changed(rows[pick], labelled)
+            rows = evidence_csv.update(path, {pick: cells}, LABEL_COLUMNS)
             _show_jev(rows[pick], threshold, say)

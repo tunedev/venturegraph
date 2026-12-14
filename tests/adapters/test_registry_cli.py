@@ -234,3 +234,26 @@ def test_the_alias_whose_website_the_article_links_is_suggested(tmp_path):
     )
     assert "site match, via Wikidata" in "\n".join(shown)
     assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_a_label_saved_by_another_command_mid_match_is_kept(tmp_path):
+    unlabelled = BASE | {"labelled_by": ""}
+    path = _csv(
+        tmp_path, [unlabelled | {"customer": "Kingdom Bank"}, unlabelled | {"customer": "Other"}]
+    )
+
+    def ask(prompt):
+        if prompt.startswith("number"):
+            return "q"
+        rows = _read(path)
+        rows[1]["labelled_by"] = "human"
+        with path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        return "1"
+
+    match_csv(path, lambda n: _found(KINGDOM), ask=ask, say=lambda text: None)
+    rows = _read(path)
+    assert rows[0]["customer_lei"] == KINGDOM.lei
+    assert rows[1]["labelled_by"] == "human"

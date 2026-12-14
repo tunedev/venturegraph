@@ -199,3 +199,32 @@ def test_labelling_a_rated_row_reveals_jevs_answers_after_it_is_saved(tmp_path):
     reveal = shown.index("  jev: relationship poc (0.62) - you implementation  disagree")
     assert reveal > next(i for i, line in enumerate(shown) if line.startswith("  quote:"))
     assert _read(path)[0]["labelled_by"] == "human"
+
+
+def test_jev_answers_saved_by_another_command_mid_label_are_kept(tmp_path):
+    from venturegraph.adapters.inbound.label_cli import label_csv
+
+    path = _csv(tmp_path, [ROW, ROW | {"customer": "Other Bank"}])
+    replies = iter(["1", *IMPLEMENTATION, "q"])
+
+    def ask(prompt):
+        reply = next(replies)
+        if reply == "m":
+            rows = _read(path)
+            rows[1] = rows[1] | JEV_POC
+            _write(path, rows)
+        return reply
+
+    label_csv(path, ask=ask, say=lambda text: None)
+    rows = _read(path)
+    assert rows[0]["labelled_by"] == "human"
+    assert rows[1]["jev_relationship"] == "poc"
+
+
+def _write(path, rows):
+    import csv
+
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list({k: None for r in rows for k in r}), restval="")
+        writer.writeheader()
+        writer.writerows(rows)
