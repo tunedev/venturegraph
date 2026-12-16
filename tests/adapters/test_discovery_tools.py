@@ -25,3 +25,11 @@ def _no_results(query):
 def test_failed_search_is_reported_to_the_agent_not_raised():
     (search_tool,) = _Run(SETTINGS, _no_results).tools()
     assert search_tool('"case study" bank') == [{"error": "No results found."}]
+
+
+def test_each_search_is_counted():
+    run = _Run(SETTINGS, _no_results)
+    (search_tool,) = run.tools()
+    search_tool("a")
+    search_tool("b")
+    assert run.searches == 2

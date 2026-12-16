@@ -26,6 +26,7 @@ def _discover(args: argparse.Namespace) -> None:
     u = result.usage
     totals = {
         "pages_read": result.pages_read,
+        "searches": result.searches,
         "candidates": len(result.verified) + len(result.rejected),
         "verified": len(result.verified),
         "rejected_unverified": len(result.rejected),
