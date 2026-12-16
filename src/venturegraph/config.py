@@ -13,6 +13,7 @@ class Settings:
     http_timeout_s: float
     cache_dir: Path
     max_pages: int
+    max_searches: int
     typesafe_api_key: str
     jev_model: str
     review_threshold: float
@@ -36,6 +37,7 @@ def load_settings() -> Settings:
         http_timeout_s=float(os.environ.get("VG_HTTP_TIMEOUT_S", "20")),
         cache_dir=Path(os.environ.get("VG_CACHE_DIR", "data/cache/pages")),
         max_pages=int(os.environ.get("VG_MAX_PAGES", "10")),
+        max_searches=int(os.environ.get("VG_MAX_SEARCHES", "6")),
         typesafe_api_key=os.environ.get("TYPESAFE_API_KEY", ""),
         jev_model=os.environ.get("VG_JEV_MODEL", "jev-1.14.0"),
         review_threshold=float(os.environ.get("VG_REVIEW_THRESHOLD", "0.8")),

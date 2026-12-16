@@ -11,6 +11,7 @@ def test_effective_config_redacts_the_api_keys():
         http_timeout_s=1.0,
         cache_dir=Path("unused"),
         max_pages=1,
+        max_searches=1,
         typesafe_api_key="ts-secret",
         jev_model="jev-1.14.0",
         review_threshold=0.8,

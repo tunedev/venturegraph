@@ -58,6 +58,8 @@ class _Run:
         def search(query: str) -> list[dict]:
             """Searches the web. Returns result URLs and titles."""
             self.searches += 1
+            if self.searches > self.settings.max_searches:
+                return [{"error": "Search limit reached. Return your shortlist now."}]
             try:
                 hits, cost = self.search(query)
             except (DDGSException, httpx.HTTPError) as error:

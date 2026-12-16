@@ -4,6 +4,7 @@ from ddgs.exceptions import DDGSException
 
 from venturegraph.adapters.agents.discovery_run import _Run
 from venturegraph.config import Settings
+from venturegraph.core.usage import Usage
 
 SETTINGS = Settings(
     openrouter_api_key="unused",
@@ -12,6 +13,7 @@ SETTINGS = Settings(
     http_timeout_s=1.0,
     cache_dir=Path("unused"),
     max_pages=1,
+    max_searches=2,
     typesafe_api_key="",
     jev_model="unused",
     review_threshold=0.8,
@@ -33,3 +35,11 @@ def test_each_search_is_counted():
     search_tool("a")
     search_tool("b")
     assert run.searches == 2
+
+
+def test_searches_past_the_limit_tell_the_agent_to_stop():
+    run = _Run(SETTINGS, lambda query: ([], Usage()))
+    (search_tool,) = run.tools()
+    search_tool("a")
+    search_tool("b")
+    assert search_tool("c") == [{"error": "Search limit reached. Return your shortlist now."}]
