@@ -1,5 +1,13 @@
 from venturegraph.core.labelling import LIFECYCLES
-from venturegraph.core.second_rater import JEV_COLUMNS, QUESTIONS, flag, review, to_columns
+from venturegraph.core.second_rater import (
+    JEV_COLUMNS,
+    QUESTIONS,
+    agrees,
+    audited,
+    flag,
+    review,
+    to_columns,
+)
 
 LABELLED = {
     "labelled_by": "human",
@@ -90,3 +98,33 @@ def test_a_mention_does_not_compare_lifecycle():
     human = LABELLED | {"relationship_type": "mention", "lifecycle_status": "completed"}
     answers = AGREE | {"relationship": ("mention", 0.9), "lifecycle_status": ("unknown", 0.9)}
     assert "lifecycle_status" not in review(_rated(human, answers), 0.8)
+
+
+EXTRACTED = LABELLED | {"labelled_by": ""}
+
+
+def test_a_rated_row_agrees_when_jev_matches_every_label_question_confidently():
+    assert agrees(_rated(EXTRACTED, AGREE), 0.8)
+
+
+def test_one_different_answer_breaks_agreement():
+    row = _rated(EXTRACTED, AGREE | {"evidence_status": ("insufficient", 0.95)})
+    assert not agrees(row, 0.8)
+
+
+def test_one_low_confidence_answer_breaks_agreement():
+    row = _rated(EXTRACTED, AGREE | {"relationship": ("implementation", 0.79)})
+    assert not agrees(row, 0.8)
+
+
+def test_an_unrated_row_does_not_agree():
+    assert not agrees(EXTRACTED, 0.8)
+
+
+def test_audit_pick_depends_only_on_vendor_customer_url():
+    rows = [{"vendor": f"V{i}", "customer": "C", "url": "u"} for i in range(400)]
+    picked = [r for r in rows if audited(r, 0.25)]
+    assert 60 < len(picked) < 140
+    assert all(audited(r | {"relationship_type": "poc"}, 0.25) for r in picked)
+    assert not any(audited(r, 0.0) for r in rows)
+    assert all(audited(r, 1.0) for r in rows)

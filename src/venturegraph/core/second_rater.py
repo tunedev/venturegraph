@@ -1,5 +1,7 @@
 """Second-rater questions, and how a rating compares with the human label."""
 
+import hashlib
+
 from venturegraph.core.registry import in_fi_jurisdiction
 
 Answer = tuple[str, float]
@@ -66,7 +68,7 @@ def to_columns(answers: dict[str, Answer]) -> dict[str, str]:
 
 
 def human_answers(row: dict) -> dict[str, str]:
-    """The human label in the questions' terms, for the questions a label settles."""
+    """The label columns in the questions' terms, for the questions a label settles."""
     unclassified = row["relationship_type"] == "unclassified"
     relationship = row["unclassified_reason"] if unclassified else row["relationship_type"]
     answers = {"relationship": relationship, "evidence_status": row["evidence_status"]}
@@ -94,3 +96,19 @@ def flag(row: dict, threshold: float) -> str:
     """disagree if any question disagrees, else low if any is low, else agree."""
     verdicts = set(review(row, threshold).values())
     return next((v for v in ("disagree", "low", "agree") if v in verdicts), "")
+
+
+def agrees(row: dict, threshold: float) -> bool:
+    """True when Jev gives the label columns' answer to every question, at threshold or above."""
+    if not row.get("jev_relationship"):
+        return False
+    return all(
+        row[f"jev_{q}"] == answer and float(row[f"jev_confidence_{q}"]) >= threshold
+        for q, answer in human_answers(row).items()
+    )
+
+
+def audited(row: dict, share: float) -> bool:
+    """A stable pick of about `share` of rows, by vendor, customer and url."""
+    key = f"{row['vendor']}|{row['customer']}|{row['url']}".encode()
+    return int(hashlib.sha256(key).hexdigest()[:8], 16) / 16**8 < share
