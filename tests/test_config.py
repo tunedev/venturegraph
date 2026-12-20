@@ -16,6 +16,7 @@ def test_effective_config_redacts_the_api_keys():
         jev_model="jev-1.14.0",
         review_threshold=0.8,
         audit_share=0.25,
+        rater_model="meta/muse-ember-1.1",
     )
     effective = settings.effective()
     assert "sk-or-secret" not in str(effective)

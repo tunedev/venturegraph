@@ -5,8 +5,11 @@ from venturegraph.core.second_rater import (
     agrees,
     audited,
     flag,
+    llm_columns,
+    machine_label,
     review,
     to_columns,
+    triage,
 )
 
 LABELLED = {
@@ -100,25 +103,74 @@ def test_a_mention_does_not_compare_lifecycle():
     assert "lifecycle_status" not in review(_rated(human, answers), 0.8)
 
 
-EXTRACTED = LABELLED | {"labelled_by": ""}
+UNLABELLED = {
+    "vendor": "V",
+    "customer": "C",
+    "url": "u",
+    "labelled_by": "",
+    "relationship_type": "",
+    "unclassified_reason": "",
+    "lifecycle_status": "",
+    "evidence_status": "",
+    "fi_qualifies": "",
+    "customer_country": "GB",
+    "registry_country": "",
+}
 
 
-def test_a_rated_row_agrees_when_jev_matches_every_label_question_confidently():
-    assert agrees(_rated(EXTRACTED, AGREE), 0.8)
+def _both(answers, llm=None):
+    llm = llm or {q: choice for q, (choice, _) in answers.items()}
+    return UNLABELLED | to_columns(answers) | llm_columns(llm)
+
+
+def test_a_row_agrees_when_both_raters_give_every_answer_and_jev_is_confident():
+    assert agrees(_both(AGREE), 0.8)
 
 
 def test_one_different_answer_breaks_agreement():
-    row = _rated(EXTRACTED, AGREE | {"evidence_status": ("insufficient", 0.95)})
-    assert not agrees(row, 0.8)
+    llm = {q: choice for q, (choice, _) in AGREE.items()} | {"evidence_status": "insufficient"}
+    assert not agrees(_both(AGREE, llm), 0.8)
 
 
 def test_one_low_confidence_answer_breaks_agreement():
-    row = _rated(EXTRACTED, AGREE | {"relationship": ("implementation", 0.79)})
-    assert not agrees(row, 0.8)
+    assert not agrees(_both(AGREE | {"relationship": ("implementation", 0.79)}), 0.8)
 
 
-def test_an_unrated_row_does_not_agree():
-    assert not agrees(EXTRACTED, 0.8)
+def test_a_row_missing_either_rating_does_not_agree():
+    assert not agrees(UNLABELLED | to_columns(AGREE), 0.8)
+    assert not agrees(_both(AGREE) | {"jev_relationship": ""}, 0.8)
+
+
+def test_the_auto_label_is_the_agreed_answers():
+    assert machine_label(_both(AGREE)) == {
+        "relationship_type": "implementation",
+        "unclassified_reason": "",
+        "lifecycle_status": "active",
+        "evidence_status": "supported",
+        "fi_qualifies": "yes",
+    }
+
+
+def test_an_unclassified_answer_becomes_a_reason_without_lifecycle():
+    answers = AGREE | {"relationship": ("insufficient_evidence", 0.9)}
+    label = machine_label(_both(answers | {"evidence_status": ("insufficient", 0.9)}))
+    assert label["relationship_type"] == "unclassified"
+    assert label["unclassified_reason"] == "insufficient_evidence"
+    assert label["lifecycle_status"] == ""
+
+
+def test_fi_follows_the_registry_country_then_the_customer_country():
+    row = _both(AGREE)
+    assert machine_label(row | {"registry_country": "US"})["fi_qualifies"] == "no"
+    assert machine_label(row | {"customer_country": "US"})["fi_qualifies"] == "no"
+    assert machine_label(row | {"customer_country": ""})["fi_qualifies"] == "unknown"
+
+
+def test_triage_sends_an_agreed_but_invalid_label_to_the_human():
+    mention_active = _both(AGREE | {"relationship": ("mention", 0.9)})
+    assert triage(mention_active, 0.8, 0.0) == "human"
+    assert triage(_both(AGREE), 0.8, 0.0) == "auto"
+    assert triage(_both(AGREE), 0.8, 1.0) == "audit"
 
 
 def test_audit_pick_depends_only_on_vendor_customer_url():

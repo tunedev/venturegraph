@@ -1,6 +1,7 @@
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -11,9 +12,15 @@ from venturegraph.adapters.inbound.label_cli import label_csv
 from venturegraph.adapters.inbound.rate_cli import rate_csv
 from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
 from venturegraph.adapters.inbound.triage_cli import triage_csv
-from venturegraph.adapters.outbound import customer_lookup, jev_rater
+from venturegraph.adapters.outbound import customer_lookup, jev_rater, llm_rater
 from venturegraph.adapters.outbound.page_cache import PageCache
-from venturegraph.config import load_settings
+from venturegraph.config import Settings, load_settings
+from venturegraph.core.second_rater import (
+    JEV_COLUMNS,
+    LLM_COLUMNS,
+    llm_columns,
+    to_columns,
+)
 
 
 def _discover(args: argparse.Namespace) -> None:
@@ -59,31 +66,55 @@ def _registry(args: argparse.Namespace) -> None:
     )
 
 
-def _rate(args: argparse.Namespace) -> None:
-    settings = load_settings()
+def _jev(settings: Settings) -> tuple[Callable[[str], dict[str, str]], list[str]]:
     if not settings.typesafe_api_key:
         sys.exit("TYPESAFE_API_KEY is not set in .env or the environment.")
+
+    def ask(text: str) -> dict[str, str]:
+        return to_columns(
+            jev_rater.rate(
+                text,
+                api_key=settings.typesafe_api_key,
+                model=settings.jev_model,
+                timeout_s=settings.http_timeout_s,
+            )
+        )
+
+    return ask, JEV_COLUMNS
+
+
+def _llm(settings: Settings) -> tuple[Callable[[str], dict[str, str]], list[str]]:
+    def ask(text: str) -> dict[str, str]:
+        return llm_columns(
+            llm_rater.rate(
+                text,
+                api_key=settings.openrouter_api_key,
+                model=settings.rater_model,
+                timeout_s=settings.http_timeout_s,
+            )
+        )
+
+    return ask, LLM_COLUMNS
+
+
+def _rate(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    ask, columns = {"jev": _jev, "llm": _llm}[args.rater](settings)
     cache = PageCache(settings.cache_dir, settings.http_timeout_s)
     print(f"config: {json.dumps(settings.effective())}")
 
-    def rate(row: dict) -> dict:
-        text = jev_rater.state(row, cache.page(row["url"]).text)
-        return jev_rater.rate(
-            text,
-            api_key=settings.typesafe_api_key,
-            model=settings.jev_model,
-            timeout_s=settings.http_timeout_s,
-        )
+    def rate(row: dict) -> dict[str, str]:
+        return ask(jev_rater.state(row, cache.page(row["url"]).text))
 
     try:
-        rate_csv(args.csv, rate, again=args.again)
+        rate_csv(args.csv, rate, columns, again=args.again)
     except httpx.HTTPStatusError as error:
         sys.exit(
-            f"Jev refused a row ({error.response.status_code}): {error.response.text}. "
-            "Rows rated so far are saved; run rate again to carry on."
+            f"The {args.rater} rater refused a row ({error.response.status_code}): "
+            f"{error.response.text}. Rows rated so far are saved; run rate again to carry on."
         )
     except httpx.HTTPError as error:
-        sys.exit(f"Jev unreachable: {error}. Rows rated so far are saved.")
+        sys.exit(f"The {args.rater} rater is unreachable: {error}. Rows rated so far are saved.")
 
 
 def _triage(args: argparse.Namespace) -> None:
@@ -111,6 +142,9 @@ def main() -> None:
     rate_cmd = commands.add_parser("rate", help="ask Jev the label questions for each row")
     rate_cmd.add_argument("--csv", required=True, type=Path)
     rate_cmd.add_argument("--again", action="store_true", help="rate rated rows again")
+    rate_cmd.add_argument(
+        "--rater", choices=["jev", "llm"], default="jev", help="which rater fills its columns"
+    )
     rate_cmd.set_defaults(handler=_rate)
     triage_cmd = commands.add_parser(
         "triage", help="mark rows the extractor and Jev agree on as auto-labelled"

@@ -18,6 +18,7 @@ class Settings:
     jev_model: str
     review_threshold: float
     audit_share: float
+    rater_model: str
 
     def effective(self) -> dict:
         """The resolved settings with secrets redacted, JSON-ready."""
@@ -43,4 +44,5 @@ def load_settings() -> Settings:
         jev_model=os.environ.get("VG_JEV_MODEL", "jev-1.14.0"),
         review_threshold=float(os.environ.get("VG_REVIEW_THRESHOLD", "0.8")),
         audit_share=float(os.environ.get("VG_AUDIT_SHARE", "0.25")),
+        rater_model=os.environ.get("VG_RATER_MODEL", "meta/muse-ember-1.1"),
     )

@@ -2,6 +2,7 @@
 
 import hashlib
 
+from venturegraph.core.labelling import Label, validate
 from venturegraph.core.registry import in_fi_jurisdiction
 
 Answer = tuple[str, float]
@@ -57,6 +58,7 @@ QUESTIONS: dict[str, dict] = {
 }
 
 JEV_COLUMNS = [c for q in QUESTIONS for c in (f"jev_{q}", f"jev_confidence_{q}")]
+LLM_COLUMNS = [f"llm_{q}" for q in QUESTIONS]
 
 
 def to_columns(answers: dict[str, Answer]) -> dict[str, str]:
@@ -65,6 +67,10 @@ def to_columns(answers: dict[str, Answer]) -> dict[str, str]:
         choice, confidence = answers[question]
         columns |= {f"jev_{question}": choice, f"jev_confidence_{question}": str(confidence)}
     return columns
+
+
+def llm_columns(answers: dict[str, str]) -> dict[str, str]:
+    return {f"llm_{q}": answers[q] for q in QUESTIONS}
 
 
 def human_answers(row: dict) -> dict[str, str]:
@@ -99,12 +105,41 @@ def flag(row: dict, threshold: float) -> str:
 
 
 def agrees(row: dict, threshold: float) -> bool:
-    """True when Jev gives the label columns' answer to every question, at threshold or above."""
-    if not row.get("jev_relationship"):
+    """True when Jev and the second model give the same choice to every question,
+    with Jev at threshold or above."""
+    if not row.get("jev_relationship") or not row.get("llm_relationship"):
         return False
     return all(
-        row[f"jev_{q}"] == answer and float(row[f"jev_confidence_{q}"]) >= threshold
-        for q, answer in human_answers(row).items()
+        row[f"jev_{q}"] == row[f"llm_{q}"] and float(row[f"jev_confidence_{q}"]) >= threshold
+        for q in QUESTIONS
+    )
+
+
+def machine_label(row: dict) -> dict[str, str]:
+    """The label columns from Jev's answers, in the guide's terms."""
+    relationship = row["jev_relationship"]
+    unclassified = relationship in ("out_of_taxonomy", "insufficient_evidence")
+    country = row.get("registry_country") or row.get("customer_country") or ""
+    fi = row["jev_institution_type"] if in_fi_jurisdiction(country) else "no"
+    return {
+        "relationship_type": "unclassified" if unclassified else relationship,
+        "unclassified_reason": relationship if unclassified else "",
+        "lifecycle_status": "" if unclassified else row["jev_lifecycle_status"],
+        "evidence_status": row["jev_evidence_status"],
+        "fi_qualifies": fi if country else "unknown",
+    }
+
+
+def _valid(label: dict[str, str]) -> bool:
+    return not validate(
+        Label(
+            label["relationship_type"],
+            label["unclassified_reason"] or None,
+            label["lifecycle_status"] or None,
+            label["evidence_status"],
+            label["fi_qualifies"],
+            None,
+        )
     )
 
 
@@ -115,14 +150,15 @@ def audited(row: dict, share: float) -> bool:
 
 
 def triage(row: dict, threshold: float, share: float) -> str:
-    """human, auto or audit for a row: human if a human labelled it or the raters differ.
+    """human, auto or audit: human if a human labelled it, the raters differ, or the
+    agreed label breaks the guide.
 
-    Empty for an unrated, unlabelled row, which waits for a rating.
+    Empty for an unlabelled row missing a rating, which waits for it.
     """
     if row.get("labelled_by") == "human":
         return "human"
-    if not row.get("jev_relationship"):
+    if not row.get("jev_relationship") or not row.get("llm_relationship"):
         return ""
-    if not agrees(row, threshold):
+    if not agrees(row, threshold) or not _valid(machine_label(row)):
         return "human"
     return "audit" if audited(row, share) else "auto"

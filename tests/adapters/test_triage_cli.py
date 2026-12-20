@@ -1,19 +1,20 @@
 import csv
 
 from venturegraph.adapters.inbound.triage_cli import triage_csv
-from venturegraph.core.second_rater import to_columns
+from venturegraph.core.second_rater import llm_columns, to_columns
 
 LABEL = {
     "vendor": "V",
     "customer": "C",
     "url": "u",
     "labelled_by": "",
-    "relationship_type": "implementation",
+    "relationship_type": "",
     "unclassified_reason": "",
-    "lifecycle_status": "active",
-    "evidence_status": "supported",
-    "fi_qualifies": "yes",
-    "registry_country": "GB",
+    "lifecycle_status": "",
+    "evidence_status": "",
+    "fi_qualifies": "",
+    "customer_country": "GB",
+    "registry_country": "",
 }
 AGREE = {
     "relationship": ("implementation", 0.97),
@@ -21,15 +22,20 @@ AGREE = {
     "evidence_status": ("supported", 0.95),
     "institution_type": ("yes", 0.99),
 }
-UNRATED = {c: "" for c in to_columns(AGREE)}
+LLM = llm_columns({q: choice for q, (choice, _) in AGREE.items()})
+UNRATED = {c: "" for c in to_columns(AGREE) | LLM}
+
+
+def _rated(answers):
+    return to_columns(answers) | LLM
 
 
 def _csv(tmp_path):
     rows = [
-        LABEL | to_columns(AGREE),
-        LABEL | {"customer": "D"} | to_columns(AGREE | {"relationship": ("poc", 0.97)}),
+        LABEL | _rated(AGREE),
+        LABEL | {"customer": "D"} | _rated(AGREE | {"relationship": ("poc", 0.97)}),
         LABEL | {"customer": "E"} | UNRATED,
-        LABEL | {"customer": "F", "labelled_by": "human"} | to_columns(AGREE),
+        LABEL | {"customer": "F", "labelled_by": "human"} | _rated(AGREE),
     ]
     path = tmp_path / "evidence.csv"
     with path.open("w", newline="") as f:
@@ -98,3 +104,16 @@ def test_a_human_row_reset_to_todo_is_not_auto_labelled(tmp_path):
         writer.writerows(rows)
     triage_csv(path, 0.8, 0.0, say=lambda text: None)
     assert _labelled_by(path)[3] == ""
+
+
+def test_an_auto_row_gets_the_agreed_label(tmp_path):
+    path = _csv(tmp_path)
+    triage_csv(path, 0.8, 0.0, say=lambda text: None)
+    assert [
+        _column(path, c)[0] for c in ("relationship_type", "lifecycle_status", "fi_qualifies")
+    ] == [
+        "implementation",
+        "active",
+        "yes",
+    ]
+    assert _column(path, "relationship_type")[1] == ""

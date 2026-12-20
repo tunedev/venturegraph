@@ -18,6 +18,7 @@ SETTINGS = Settings(
     jev_model="unused",
     review_threshold=0.8,
     audit_share=0.25,
+    rater_model="meta/muse-ember-1.1",
 )
 
 
