@@ -65,3 +65,36 @@ def test_a_second_run_changes_nothing(tmp_path):
     triage_csv(path, 0.8, 0.0, say=lines.append)
     assert path.read_bytes() == before
     assert lines[-1] == "0 auto, 0 audit, 2 left for you."
+
+
+def _column(path, name):
+    with path.open() as f:
+        return [row[name] for row in csv.DictReader(f)]
+
+
+def test_each_rated_or_human_row_records_its_triage_decision(tmp_path):
+    path = _csv(tmp_path)
+    triage_csv(path, 0.8, 0.0, say=lambda text: None)
+    assert _column(path, "triage") == ["auto", "human", "", "human"]
+
+
+def test_an_audit_row_stays_audit_when_the_share_changes(tmp_path):
+    path = _csv(tmp_path)
+    triage_csv(path, 0.8, 1.0, say=lambda text: None)
+    triage_csv(path, 0.8, 0.0, say=lambda text: None)
+    assert _column(path, "triage")[0] == "audit"
+    assert _labelled_by(path)[0] == ""
+
+
+def test_a_human_row_reset_to_todo_is_not_auto_labelled(tmp_path):
+    path = _csv(tmp_path)
+    triage_csv(path, 0.8, 0.0, say=lambda text: None)
+    with path.open() as f:
+        rows = list(csv.DictReader(f))
+    rows[3]["labelled_by"] = ""
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    triage_csv(path, 0.8, 0.0, say=lambda text: None)
+    assert _labelled_by(path)[3] == ""

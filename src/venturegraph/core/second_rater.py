@@ -112,3 +112,17 @@ def audited(row: dict, share: float) -> bool:
     """A stable pick of about `share` of rows, by vendor, customer and url."""
     key = f"{row['vendor']}|{row['customer']}|{row['url']}".encode()
     return int(hashlib.sha256(key).hexdigest()[:8], 16) / 16**8 < share
+
+
+def triage(row: dict, threshold: float, share: float) -> str:
+    """human, auto or audit for a row: human if a human labelled it or the raters differ.
+
+    Empty for an unrated, unlabelled row, which waits for a rating.
+    """
+    if row.get("labelled_by") == "human":
+        return "human"
+    if not row.get("jev_relationship"):
+        return ""
+    if not agrees(row, threshold):
+        return "human"
+    return "audit" if audited(row, share) else "auto"
