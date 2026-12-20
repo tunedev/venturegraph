@@ -17,6 +17,7 @@ SETTINGS = Settings(
     typesafe_api_key="",
     jev_model="unused",
     review_threshold=0.8,
+    audit_share=0.25,
 )
 
 

@@ -10,6 +10,7 @@ from venturegraph.adapters.agents.discovery_run import discover
 from venturegraph.adapters.inbound.label_cli import label_csv
 from venturegraph.adapters.inbound.rate_cli import rate_csv
 from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
+from venturegraph.adapters.inbound.triage_cli import triage_csv
 from venturegraph.adapters.outbound import customer_lookup, jev_rater
 from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.config import load_settings
@@ -85,6 +86,12 @@ def _rate(args: argparse.Namespace) -> None:
         sys.exit(f"Jev unreachable: {error}. Rows rated so far are saved.")
 
 
+def _triage(args: argparse.Namespace) -> None:
+    settings = load_settings()
+    print(f"config: {json.dumps(settings.effective())}")
+    triage_csv(args.csv, settings.review_threshold, settings.audit_share)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="venturegraph")
     commands = parser.add_subparsers(required=True)
@@ -105,6 +112,11 @@ def main() -> None:
     rate_cmd.add_argument("--csv", required=True, type=Path)
     rate_cmd.add_argument("--again", action="store_true", help="rate rated rows again")
     rate_cmd.set_defaults(handler=_rate)
+    triage_cmd = commands.add_parser(
+        "triage", help="mark rows the extractor and Jev agree on as auto-labelled"
+    )
+    triage_cmd.add_argument("--csv", required=True, type=Path)
+    triage_cmd.set_defaults(handler=_triage)
     args = parser.parse_args()
     try:
         args.handler(args)

@@ -17,6 +17,7 @@ class Settings:
     typesafe_api_key: str
     jev_model: str
     review_threshold: float
+    audit_share: float
 
     def effective(self) -> dict:
         """The resolved settings with secrets redacted, JSON-ready."""
@@ -41,4 +42,5 @@ def load_settings() -> Settings:
         typesafe_api_key=os.environ.get("TYPESAFE_API_KEY", ""),
         jev_model=os.environ.get("VG_JEV_MODEL", "jev-1.14.0"),
         review_threshold=float(os.environ.get("VG_REVIEW_THRESHOLD", "0.8")),
+        audit_share=float(os.environ.get("VG_AUDIT_SHARE", "0.25")),
     )

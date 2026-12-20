@@ -15,6 +15,7 @@ def test_effective_config_redacts_the_api_keys():
         typesafe_api_key="ts-secret",
         jev_model="jev-1.14.0",
         review_threshold=0.8,
+        audit_share=0.25,
     )
     effective = settings.effective()
     assert "sk-or-secret" not in str(effective)
