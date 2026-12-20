@@ -128,3 +128,7 @@ def test_audit_pick_depends_only_on_vendor_customer_url():
     assert all(audited(r | {"relationship_type": "poc"}, 0.25) for r in picked)
     assert not any(audited(r, 0.0) for r in rows)
     assert all(audited(r, 1.0) for r in rows)
+
+
+def test_an_auto_label_is_not_reviewed():
+    assert review(_rated(LABELLED | {"labelled_by": "auto"}, AGREE), 0.8) == {}

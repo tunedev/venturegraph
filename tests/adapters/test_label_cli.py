@@ -228,3 +228,23 @@ def _write(path, rows):
         writer = csv.DictWriter(f, fieldnames=list({k: None for r in rows for k in r}), restval="")
         writer.writeheader()
         writer.writerows(rows)
+
+
+AUTO_IMPL = LABELLED_IMPL | {"labelled_by": "auto"}
+
+
+def test_an_auto_row_is_labelled_blind_like_a_todo_row():
+    shown = []
+    label_row(ROW | AUTO_IMPL | JEV_POC, _scripted(*IMPLEMENTATION), say=shown.append)
+    assert not any("jev" in line or "current:" in line for line in shown)
+
+
+def test_auto_rows_are_listed_as_auto_without_their_answers_or_jev(tmp_path):
+    from venturegraph.adapters.inbound.label_cli import label_csv
+
+    path = _csv(tmp_path, [ROW | AUTO_IMPL | JEV_POC])
+    shown = []
+    label_csv(path, ask=_scripted("a", "q"), say=shown.append)
+    line = next(s for s in shown if "Fjordbank" in s)
+    assert "  auto  " in line
+    assert "implementation" not in line and "jev=" not in line

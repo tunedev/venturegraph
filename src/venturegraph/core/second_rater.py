@@ -80,8 +80,8 @@ def human_answers(row: dict) -> dict[str, str]:
 
 
 def review(row: dict, threshold: float) -> dict[str, str]:
-    """agree, disagree or low per question the label settles; empty if unlabelled or unrated."""
-    if not row.get("labelled_by") or not row.get("jev_relationship"):
+    """agree, disagree or low per question a human label settles; empty otherwise or unrated."""
+    if row.get("labelled_by") != "human" or not row.get("jev_relationship"):
         return {}
 
     def verdict(question: str, human: str) -> str:

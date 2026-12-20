@@ -47,7 +47,7 @@ def _show(row: dict, threshold: float, say: Say) -> None:
         f"  date in text: {row['published_at'] or '-'}   metadata date: "
         f"{row['metadata_published_at'] or '-'}"
     )
-    if row.get("labelled_by"):
+    if _done(row):
         say(f"  current: {_summary(row)}  country={row['customer_country'] or '-'}")
     if row.get("customer_lei") and row["customer_lei"] != "none":
         say(
@@ -166,8 +166,16 @@ _HELP = (
 )
 
 
+def _status(row: dict) -> str:
+    return {"human": "done", "auto": "auto"}.get(row.get("labelled_by", ""), "todo")
+
+
+def _todo(row: dict) -> bool:
+    return _status(row) == "todo"
+
+
 def _done(row: dict) -> bool:
-    return bool(row.get("labelled_by"))
+    return _status(row) == "done"
 
 
 def _summary(row: dict) -> str:
@@ -180,7 +188,7 @@ def _summary(row: dict) -> str:
 def _in_view(row: dict, status: str, threshold: float) -> bool:
     if status == "review":
         return flag(row, threshold) in ("disagree", "low")
-    return _done(row) in {"all": (True, False), "todo": (False,), "done": (True,)}[status]
+    return status == "all" or _status(row) == status
 
 
 def _visible(rows: list[dict], status: str, search: str, threshold: float) -> list[int]:
@@ -195,10 +203,10 @@ def _visible(rows: list[dict], status: str, search: str, threshold: float) -> li
 def _render(
     rows: list[dict], shown: list[int], page: int, pages: int, threshold: float, say: Say
 ) -> None:
-    todo = sum(not _done(row) for row in rows)
+    todo = sum(_todo(row) for row in rows)
     say(f"\n{todo} of {len(rows)} rows to label   page {page + 1}/{pages}")
     for i in shown:
-        status = "done" if _done(rows[i]) else "todo"
+        status = _status(rows[i])
         name = f"{rows[i]['vendor']} -> {rows[i]['customer']}"
         verdict = flag(rows[i], threshold)
         jev = f"  jev={verdict}" if verdict else ""
@@ -231,9 +239,7 @@ def label_csv(
         elif reply.startswith("/"):
             search, page = reply[1:].strip().lower(), 0
         elif reply == "" or (reply.isdigit() and 1 <= int(reply) <= len(rows)):
-            pick = (
-                int(reply) - 1 if reply else next((i for i in visible if not _done(rows[i])), None)
-            )
+            pick = int(reply) - 1 if reply else next((i for i in visible if _todo(rows[i])), None)
             if pick is None:
                 say("No unlabelled rows in this view.")
                 continue
