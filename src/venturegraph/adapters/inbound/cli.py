@@ -23,8 +23,14 @@ from venturegraph.core.second_rater import (
 )
 
 
+def _openrouter(settings: Settings) -> Settings:
+    if not settings.openrouter_api_key:
+        sys.exit("OPENROUTER_API_KEY is not set in .env or the environment.")
+    return settings
+
+
 def _discover(args: argparse.Namespace) -> None:
-    settings = load_settings()
+    settings = _openrouter(load_settings())
     started_at = datetime.now(UTC).isoformat()
     print(f"config: {json.dumps(settings.effective())}")
     result = discover(args.brief, settings)
@@ -84,6 +90,8 @@ def _jev(settings: Settings) -> tuple[Callable[[str], dict[str, str]], list[str]
 
 
 def _llm(settings: Settings) -> tuple[Callable[[str], dict[str, str]], list[str]]:
+    _openrouter(settings)
+
     def ask(text: str) -> dict[str, str]:
         return llm_columns(
             llm_rater.rate(

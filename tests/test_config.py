@@ -1,5 +1,6 @@
 from pathlib import Path
 
+from venturegraph import config
 from venturegraph.config import Settings
 
 
@@ -24,3 +25,12 @@ def test_effective_config_redacts_the_api_keys():
     assert effective["jev_model"] == "jev-1.14.0"
     assert effective["discovery_model"] == "meta/muse-ember-1.1:free"
     assert effective["search_provider"] == "ddgs"
+
+
+def test_settings_load_without_any_api_key(monkeypatch):
+    monkeypatch.setattr(config, "load_dotenv", lambda: None)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("TYPESAFE_API_KEY", raising=False)
+    settings = config.load_settings()
+    assert settings.openrouter_api_key == ""
+    assert settings.typesafe_api_key == ""

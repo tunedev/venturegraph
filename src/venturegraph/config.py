@@ -23,17 +23,17 @@ class Settings:
     def effective(self) -> dict:
         """The resolved settings with secrets redacted, JSON-ready."""
         secrets = {
-            "openrouter_api_key": "***",
+            "openrouter_api_key": "***" if self.openrouter_api_key else "",
             "typesafe_api_key": "***" if self.typesafe_api_key else "",
         }
         return asdict(self) | secrets | {"cache_dir": str(self.cache_dir)}
 
 
 def load_settings() -> Settings:
-    """Reads settings from .env and the environment. Fails when the OpenRouter key is missing."""
+    """Reads settings from .env and the environment; a missing API key reads as empty."""
     load_dotenv()
     return Settings(
-        openrouter_api_key=os.environ["OPENROUTER_API_KEY"],
+        openrouter_api_key=os.environ.get("OPENROUTER_API_KEY", ""),
         discovery_model=os.environ.get("VG_DISCOVERY_MODEL", "meta/muse-ember-1.1:free"),
         search_provider=os.environ.get("VG_SEARCH_PROVIDER", "ddgs"),
         http_timeout_s=float(os.environ.get("VG_HTTP_TIMEOUT_S", "20")),
