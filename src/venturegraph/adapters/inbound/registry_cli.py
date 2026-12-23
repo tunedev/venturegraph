@@ -3,35 +3,59 @@ from collections.abc import Callable
 from pathlib import Path
 
 from venturegraph.adapters.inbound import evidence_csv
-from venturegraph.core.registry import Findings, Ranked, RegistryEntity, rank, suggested, tied
+from venturegraph.core.registry import (
+    Findings,
+    Ranked,
+    RegistryEntity,
+    rank,
+    same_site,
+    suggested,
+    tied,
+)
 
 Lookup = Callable[[str], Findings]
 Context = Callable[[dict], list[str]]
+Site = Callable[[dict], str]
 Ask = Callable[[str], str]
 Say = Callable[[str], None]
 
-REGISTRY_COLUMNS = ["customer_lei", "registry_name", "registry_country"]
+REGISTRY_COLUMNS = ["customer_lei", "registry_name", "registry_country", "customer_site"]
 _SHOWN = 10
 _QUIT = object()
 
 
+def _named(name: str) -> re.Pattern:
+    return re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.IGNORECASE)
+
+
 def mentions(text: str, name: str, limit: int = 3) -> list[str]:
     """Sentences of the text that name the customer as a whole word, case ignored."""
-    named = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.IGNORECASE)
+    named = _named(name)
     sentences = re.split(r"(?<=[.!?])\s+|\n+", text)
     return [s.strip() for s in sentences if named.search(s)][:limit]
+
+
+def link_for(links: tuple[tuple[str, str], ...], name: str) -> str:
+    """The first link whose anchor text names the customer as a whole word, or ""."""
+    named = _named(name)
+    return next((url for text, url in links if named.search(text)), "")
 
 
 def _no_context(row: dict) -> list[str]:
     return []
 
 
-def _show_row(row: dict, context: Context, say: Say) -> None:
+def _no_site(row: dict) -> str:
+    return ""
+
+
+def _show_row(row: dict, context: Context, site: str, say: Say) -> None:
     say(f"\n{row['customer']}  (vendor {row['vendor']})")
     say(f"  url:   {row['url']}")
     say(f"  quote: {row['quote']}")
     for sentence in context(row):
         say(f"  page:  {sentence}")
+    say(f"  site:  {site or 'none - the article does not link this customer'}")
     say(f"  extracted country: {row['customer_country'] or '-'}")
 
 
@@ -52,7 +76,14 @@ def _show_findings(name: str, findings: Findings, ranked: Ranked, say: Say) -> N
         say("  1 and 2 are tied on every reason: choose by number.")
 
 
-def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | None | object:
+def _on_site(findings: Findings, link: str) -> set[str]:
+    on_site = (a for a in findings.aliases if any(same_site(link, s) for s in a.sites))
+    return {lei for alias in on_site for lei in alias.leis}
+
+
+def _pick(
+    row: dict, link: str, lookup: Lookup, ask: Ask, say: Say
+) -> RegistryEntity | None | object:
     customer = row["customer"]
     name, searched = customer, None
     while True:
@@ -60,7 +91,9 @@ def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | Non
             findings = lookup(name)
             names = [customer, name, *(alias.label for alias in findings.aliases)]
             linked = {lei for alias in findings.aliases for lei in alias.leis}
-            ranked = rank(findings.entities, names, row["customer_country"], linked)[:_SHOWN]
+            on_site = _on_site(findings, link)
+            hint = row["customer_country"]
+            ranked = rank(findings.entities, names, hint, linked, on_site)[:_SHOWN]
             top = suggested(ranked)
             _show_findings(name, findings, ranked, say)
             searched = name
@@ -78,7 +111,8 @@ def _pick(row: dict, lookup: Lookup, ask: Ask, say: Say) -> RegistryEntity | Non
             return ranked[int(reply) - 1][0]
 
 
-def _apply(row: dict, entity: RegistryEntity | None, say: Say) -> dict:
+def _apply(row: dict, entity: RegistryEntity | None, site: str, say: Say) -> dict:
+    row = row | {"customer_site": site}
     if entity is None:
         return row | {"customer_lei": "none", "registry_name": "", "registry_country": ""}
     matched = row | {
@@ -103,20 +137,27 @@ def match_csv(
     say: Say = print,
     rematch: str = "",
     context: Context = _no_context,
+    site: Site = _no_site,
 ) -> None:
     """Matches each unmatched customer, or only `rematch`, to a GLEIF entity once.
 
-    A labelled row whose country changes goes back to todo. Saves after each customer.
+    Records the site the article links for the customer. A labelled row whose country changes
+    goes back to todo. Saves after each customer.
     """
-    columns, rows = evidence_csv.load(path, REGISTRY_COLUMNS)
+    _, rows = evidence_csv.load(path, REGISTRY_COLUMNS)
     pending = (r["customer"] for r in rows if rematch == r["customer"] or not r.get("customer_lei"))
     customers = [rematch] if rematch else list(dict.fromkeys(pending))
     say(f"{len(customers)} customers to match.")
     for customer in customers:
         sample = next(r for r in rows if r["customer"] == customer)
-        _show_row(sample, context, say)
-        entity = _pick(sample, lookup, ask, say)
+        linked = site(sample)
+        _show_row(sample, context, linked, say)
+        entity = _pick(sample, linked, lookup, ask, say)
         if entity is _QUIT:
             return
-        rows = [_apply(r, entity, say) if r["customer"] == customer else r for r in rows]
-        evidence_csv.save(path, columns, rows)
+        changes = {
+            i: evidence_csv.changed(r, _apply(r, entity, linked, say))
+            for i, r in enumerate(rows)
+            if r["customer"] == customer
+        }
+        rows = evidence_csv.update(path, changes, REGISTRY_COLUMNS)

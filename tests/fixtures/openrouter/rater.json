@@ -1,0 +1,12 @@
+{
+  "model": "meta/muse-ember-1.1",
+  "choices": [
+    {
+      "message": {
+        "role": "assistant",
+        "content": "{\"relationship\":\"implementation\",\"lifecycle_status\":\"active\",\"evidence_status\":\"supported\",\"institution_type\":\"yes\"}"
+      }
+    }
+  ],
+  "usage": {"prompt_tokens": 412, "completion_tokens": 31, "cost": 0.00027503}
+}

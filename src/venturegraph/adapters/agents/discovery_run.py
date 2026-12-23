@@ -43,6 +43,7 @@ class DiscoveryResult:
     verified: list[EvidenceCandidate]
     rejected: list[EvidenceCandidate]
     pages_read: int
+    searches: int
     usage: Usage
 
 
@@ -51,10 +52,14 @@ class _Run:
     settings: Settings
     search: WebSearch
     usage: Usage = Usage()
+    searches: int = 0
 
     def tools(self) -> list:
         def search(query: str) -> list[dict]:
             """Searches the web. Returns result URLs and titles."""
+            self.searches += 1
+            if self.searches > self.settings.max_searches:
+                return [{"error": "Search limit reached. Return your shortlist now."}]
             try:
                 hits, cost = self.search(query)
             except (DDGSException, httpx.HTTPError) as error:
@@ -106,7 +111,7 @@ async def _discover(run: _Run, brief: str, cache: PageCache) -> DiscoveryResult:
             candidate = draft.to_candidate(url, page.published_at)
             on_page = quote_is_verbatim(candidate.quote, page.text)
             (verified if on_page else rejected).append(candidate)
-    return DiscoveryResult(verified, rejected, pages_read, run.usage)
+    return DiscoveryResult(verified, rejected, pages_read, run.searches, run.usage)
 
 
 def discover(brief: str, settings: Settings) -> DiscoveryResult:

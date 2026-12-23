@@ -12,6 +12,14 @@ _KINDS = re.compile(
     re.IGNORECASE,
 )
 _LEI = "P1278"
+_WEBSITE = "P856"
+
+
+def _values(entity: dict, prop: str) -> tuple[str, ...]:
+    claims = entity.get("claims", {}).get(prop, [])
+    return tuple(
+        c["mainsnak"]["datavalue"]["value"] for c in claims if "datavalue" in c["mainsnak"]
+    )
 
 
 def parse_search(body: dict) -> list[str]:
@@ -19,13 +27,11 @@ def parse_search(body: dict) -> list[str]:
 
 
 def _alias(entity: dict) -> Alias:
-    claims = entity.get("claims", {}).get(_LEI, [])
     return Alias(
         label=entity.get("labels", {}).get("en", {}).get("value", ""),
         description=entity.get("descriptions", {}).get("en", {}).get("value", ""),
-        leis=tuple(
-            c["mainsnak"]["datavalue"]["value"] for c in claims if "datavalue" in c["mainsnak"]
-        ),
+        leis=_values(entity, _LEI),
+        sites=_values(entity, _WEBSITE),
     )
 
 

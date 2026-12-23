@@ -1,6 +1,6 @@
 import csv
 
-from venturegraph.adapters.inbound.registry_cli import match_csv, mentions
+from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
 from venturegraph.core.registry import Alias, Findings, RegistryEntity
 
 KINGDOM = RegistryEntity(
@@ -187,3 +187,73 @@ def test_enter_without_a_suggestion_does_not_search_again(tmp_path):
     lookup = lambda name: searched.append(name) or _found(OTHER)  # noqa: E731
     match_csv(path, lookup, ask=_scripted("", "", "0"), say=lambda t: None)
     assert searched == ["KB"]
+
+
+LINKS = (
+    ("financial services", "https://vendor.example/fs"),
+    ("ANZ", "https://www.anz.com/institutional/"),
+    ("Lloyds", "https://www.lloydsbank.com/business/"),
+)
+
+
+def test_link_for_is_the_first_link_whose_text_names_the_customer():
+    assert link_for(LINKS, "Lloyds") == "https://www.lloydsbank.com/business/"
+    assert link_for(LINKS, "anz") == "https://www.anz.com/institutional/"
+    assert link_for(LINKS, "HSBC") == ""
+    assert link_for((("PINGDOM", "https://p.example/"),), "ING") == ""
+
+
+def test_the_customers_site_is_shown_and_saved(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom Bank"}])
+    said = []
+    site = lambda row: "https://www.kingdom.bank/"  # noqa: E731
+    match_csv(path, lambda n: _found(KINGDOM), ask=_scripted("1"), say=said.append, site=site)
+    assert "  site:  https://www.kingdom.bank/" in said
+    assert _read(path)[0]["customer_site"] == "https://www.kingdom.bank/"
+
+
+def test_a_customer_the_article_does_not_link_is_flagged(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom Bank"}])
+    said = []
+    match_csv(path, lambda n: _found(KINGDOM), ask=_scripted("0"), say=said.append)
+    assert "  site:  none - the article does not link this customer" in said
+    assert _read(path)[0]["customer_site"] == ""
+
+
+def test_the_alias_whose_website_the_article_links_is_suggested(tmp_path):
+    path = _csv(tmp_path, [BASE | {"customer": "Kingdom"}])
+    alias = Alias("Kingdom Bank", "British bank", (KINGDOM.lei,), ("https://kingdom.bank/",))
+    rival = RegistryEntity("RIVAL0000000000000000", "KINGDOM", "GB", status="ISSUED")
+    shown = []
+    match_csv(
+        path,
+        lambda name: _found(rival, KINGDOM, aliases=[alias]),
+        ask=_scripted(""),
+        say=shown.append,
+        site=lambda r: "https://www.kingdom.bank/savings",
+    )
+    assert "site match, via Wikidata" in "\n".join(shown)
+    assert _read(path)[0]["customer_lei"] == KINGDOM.lei
+
+
+def test_a_label_saved_by_another_command_mid_match_is_kept(tmp_path):
+    unlabelled = BASE | {"labelled_by": ""}
+    path = _csv(
+        tmp_path, [unlabelled | {"customer": "Kingdom Bank"}, unlabelled | {"customer": "Other"}]
+    )
+
+    def ask(prompt):
+        if prompt.startswith("number"):
+            return "q"
+        rows = _read(path)
+        rows[1]["labelled_by"] = "human"
+        with path.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=list(rows[0]))
+            writer.writeheader()
+            writer.writerows(rows)
+        return "1"
+
+    match_csv(path, lambda n: _found(KINGDOM), ask=ask, say=lambda text: None)
+    rows = _read(path)
+    assert rows[0]["customer_lei"] == KINGDOM.lei
+    assert rows[1]["labelled_by"] == "human"
