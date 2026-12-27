@@ -1,3 +1,5 @@
+import pytest
+
 from venturegraph.adapters.outbound.run_store import FileRunStore
 from venturegraph.core.run_log import Call
 
@@ -22,3 +24,9 @@ def test_latest_before_is_none_without_finished_runs(tmp_path):
     store = FileRunStore(tmp_path)
     store.create({"run_id": "20261226T100000Z"})
     assert store.latest_before("20261226T100000Z") is None
+
+
+def test_calls_of_a_missing_run_fail(tmp_path):
+    store = FileRunStore(tmp_path)
+    with pytest.raises(FileNotFoundError, match="no run 2026XXXX"):
+        store.calls("2026XXXX")

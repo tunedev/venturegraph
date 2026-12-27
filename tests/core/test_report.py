@@ -46,3 +46,19 @@ def test_report_names_rows_that_started_and_stopped_failing():
     text = render("r2", after, "r1", before)
     assert "- has_date started failing: Temenos / Bank b / https://a.com/b (b)" in text
     assert "- has_date stopped failing: Temenos / Bank a / https://a.com/a (a)" in text
+
+
+def test_report_names_duplicate_rows_and_skips_their_label_changes():
+    before = summarise([rules_call("a"), rules_call("a"), label_call("a", "mention")])
+    after = summarise(
+        [
+            rules_call("a"),
+            rules_call("a"),
+            label_call("a", "mention"),
+            label_call("a", "procurement"),
+        ]
+    )
+    text = render("r2", after, "r1", before)
+    assert after.duplicates == {"a"}
+    assert "- Duplicate row: Temenos / Bank a / https://a.com/a (a)" in text
+    assert "relationship mention -> procurement" not in text

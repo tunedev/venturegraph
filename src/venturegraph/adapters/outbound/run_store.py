@@ -22,6 +22,8 @@ class FileRunStore:
             f.writelines(to_line(call) + "\n" for call in calls)
 
     def calls(self, run_id: str) -> list[Call]:
+        if not (self.root / run_id).is_dir():
+            raise FileNotFoundError(f"no run {run_id} in {self.root}")
         path = self.root / run_id / "calls.jsonl"
         return [from_line(line) for line in path.read_text().splitlines()] if path.exists() else []
 

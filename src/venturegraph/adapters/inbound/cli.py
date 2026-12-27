@@ -140,16 +140,19 @@ def _cycle(args: argparse.Namespace) -> None:
     commit = subprocess.run(
         ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True
     ).stdout.strip()
-    report = run_cycle(
-        args.csv,
-        FileRunStore(settings.runs_dir),
-        settings,
-        steps=args.steps.split(","),
-        against=args.against,
-        state_of=lambda row: jev_rater.state(row, cache.page(row["url"]).text),
-        commit=commit,
-        now=datetime.now(UTC),
-    )
+    try:
+        report = run_cycle(
+            args.csv,
+            FileRunStore(settings.runs_dir),
+            settings,
+            steps=args.steps.split(","),
+            against=args.against,
+            state_of=lambda row: jev_rater.state(row, cache.page(row["url"]).text),
+            commit=commit,
+            now=datetime.now(UTC),
+        )
+    except (ValueError, FileNotFoundError) as error:
+        sys.exit(str(error))
     print(report)
 
 

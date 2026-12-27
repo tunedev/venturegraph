@@ -13,6 +13,7 @@ class Summary(NamedTuple):
     labels: dict[str, dict[str, str]]
     cost_usd: dict[str, float]
     cache: dict[str, int]
+    duplicates: set[str]
 
 
 def summarise(calls: list[Call]) -> Summary:
@@ -29,7 +30,9 @@ def summarise(calls: list[Call]) -> Summary:
         elif call.step == "label":
             labels[call.row_id] = {q: answer[0] for q, answer in call.output.items()}
     cache = Counter(call.cache for call in calls)
-    return Summary(rows, failures, labels, dict(cost), dict(cache))
+    seen = Counter(call.row_id for call in calls if call.step == "rules")
+    duplicates = {rid for rid, n in seen.items() if n > 1}
+    return Summary(rows, failures, labels, dict(cost), dict(cache), duplicates)
 
 
 def _delta(now: int, before: int) -> str:
@@ -54,7 +57,8 @@ def _rule_section(current: Summary, previous: Summary | None, describe) -> list[
 
 def _changed_rows(current: Summary, previous: Summary, describe) -> list[str]:
     lines = ["## Changed rows", ""]
-    for rid in sorted(current.labels.keys() & previous.labels.keys()):
+    shared = current.labels.keys() & previous.labels.keys()
+    for rid in sorted(shared - current.duplicates - previous.duplicates):
         old, new = previous.labels[rid], current.labels[rid]
         lines += [
             f"- {describe(rid)}: {q} {old.get(q, '')} -> {new[q]}"
@@ -78,6 +82,7 @@ def render(run_id: str, current: Summary, previous_id: str | None, previous: Sum
     lines += _rule_section(current, previous, describe)
     unlabelled = len(current.rows.keys() - current.labels.keys())
     lines += ["", "## Labels", "", f"Labelled: {len(current.labels)}", f"Unlabelled: {unlabelled}"]
+    lines += [f"- Duplicate row: {describe(rid)}" for rid in sorted(current.duplicates)]
     if previous:
         lines += [""] + _changed_rows(current, previous, describe)
     lines += ["", "## Cost", "", "| step | cost USD |", "|---|---|"]

@@ -13,6 +13,8 @@ from venturegraph.core.rules import check_rows
 from venturegraph.core.run_log import Call, content_hash, row_id
 from venturegraph.core.second_rater import QUESTIONS
 
+STEPS = ["rules", "label"]
+
 
 def jev_prompt_hash() -> str:
     return content_hash(json.dumps(QUESTIONS, sort_keys=True))
@@ -72,7 +74,12 @@ def run_cycle(
     commit: str,
     now: datetime,
 ) -> Path:
+    unknown = [step for step in steps if step not in STEPS]
+    if unknown:
+        raise ValueError(f"unknown step: {', '.join(unknown)}; known steps: {', '.join(STEPS)}")
     run_id = now.strftime("%Y%m%dT%H%M%SZ")
+    previous_id = against or store.latest_before(run_id)
+    previous = summarise(store.calls(previous_id)) if previous_id else None
     store.create(
         {
             "run_id": run_id,
@@ -90,7 +97,5 @@ def run_cycle(
         store.append(run_id, rule_calls(rows, threshold, phrases))
     if "label" in steps:
         store.append(run_id, imported_label_calls(rows, state_of, settings.jev_model))
-    previous_id = against or store.latest_before(run_id)
-    previous = summarise(store.calls(previous_id)) if previous_id else None
     text = render(run_id, summarise(store.calls(run_id)), previous_id, previous)
     return store.write_report(run_id, text)

@@ -3,6 +3,8 @@ import json
 from dataclasses import replace
 from datetime import UTC, datetime
 
+import pytest
+
 from venturegraph.adapters.inbound.cycle_cli import imported_label_calls, run_cycle
 from venturegraph.adapters.outbound.run_store import FileRunStore
 from venturegraph.config import load_settings
@@ -56,3 +58,39 @@ def test_two_cycles_write_a_compared_report(tmp_path):
     assert "| quote_names_both | 1 | 0 |" in text
     manifest = json.loads((second.parent / "manifest.json").read_text())
     assert manifest["commit"] == "abc" and manifest["settings"]["typesafe_api_key"] in ("", "***")
+
+
+def test_unknown_step_is_refused(tmp_path):
+    csv_path = tmp_path / "evidence.csv"
+    write_csv(csv_path, [rated()])
+    store = FileRunStore(tmp_path / "runs")
+    with pytest.raises(ValueError, match="unknown step: rule"):
+        run_cycle(
+            csv_path,
+            store,
+            load_settings(),
+            steps=["rule"],
+            against=None,
+            state_of=lambda r: "s",
+            commit="abc",
+            now=datetime(2026, 12, 26, 10, tzinfo=UTC),
+        )
+    assert not (tmp_path / "runs").exists()
+
+
+def test_against_a_missing_run_is_refused_before_a_run_is_made(tmp_path):
+    csv_path = tmp_path / "evidence.csv"
+    write_csv(csv_path, [rated()])
+    store = FileRunStore(tmp_path / "runs")
+    with pytest.raises(FileNotFoundError, match="no run 2026XXXX"):
+        run_cycle(
+            csv_path,
+            store,
+            load_settings(),
+            steps=["rules"],
+            against="2026XXXX",
+            state_of=lambda r: "s",
+            commit="abc",
+            now=datetime(2026, 12, 26, 10, tzinfo=UTC),
+        )
+    assert not (tmp_path / "runs").exists()
