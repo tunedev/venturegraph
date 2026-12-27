@@ -19,6 +19,9 @@ SETTINGS = Settings(
     review_threshold=0.8,
     audit_share=0.25,
     rater_model="meta/muse-ember-1.1",
+    runs_dir=Path("runs"),
+    listing_page_threshold=5,
+    comparison_phrases=["like"],
 )
 
 
