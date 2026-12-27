@@ -19,6 +19,9 @@ class Settings:
     review_threshold: float
     audit_share: float
     rater_model: str
+    runs_dir: Path
+    listing_page_threshold: int
+    comparison_phrases: list[str]
 
     def effective(self) -> dict:
         """The resolved settings with secrets redacted, JSON-ready."""
@@ -26,7 +29,11 @@ class Settings:
             "openrouter_api_key": "***" if self.openrouter_api_key else "",
             "typesafe_api_key": "***" if self.typesafe_api_key else "",
         }
-        return asdict(self) | secrets | {"cache_dir": str(self.cache_dir)}
+        return (
+            asdict(self)
+            | secrets
+            | {"cache_dir": str(self.cache_dir), "runs_dir": str(self.runs_dir)}
+        )
 
 
 def load_settings() -> Settings:
@@ -45,4 +52,9 @@ def load_settings() -> Settings:
         review_threshold=float(os.environ.get("VG_REVIEW_THRESHOLD", "0.8")),
         audit_share=float(os.environ.get("VG_AUDIT_SHARE", "0.25")),
         rater_model=os.environ.get("VG_RATER_MODEL", "meta/muse-ember-1.1"),
+        runs_dir=Path(os.environ.get("VG_RUNS_DIR", "runs")),
+        listing_page_threshold=int(os.environ.get("VG_LISTING_PAGE_THRESHOLD", "5")),
+        comparison_phrases=os.environ.get(
+            "VG_COMPARISON_PHRASES", "like,similar to,just as,in the same way as,as ... did"
+        ).split(","),
     )
