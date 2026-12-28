@@ -19,6 +19,7 @@ from venturegraph.core.second_rater import QUESTIONS
 STEPS = ["rules", "label", "judge"]
 GUIDE = Path("evaluations/annotation_guide.md")
 _MOOT = ("quote_names_both", "comparison_only")
+STOP_AFTER = 3
 
 
 def jev_prompt_hash() -> str:
@@ -97,9 +98,12 @@ def judge_calls(
     cached: dict,
     limit: int | None,
 ):
-    """One judge call per row, yielded as each finishes; rule-failed rows are skipped."""
+    """One judge call per row, yielded as each finishes; rule-failed rows are skipped.
+
+    Stops with a "stopped" call after STOP_AFTER failed calls in a row.
+    """
     checks = check_rows(rows, settings.listing_page_threshold, settings.comparison_phrases)
-    prompt_hash, model, sent = content_hash(prompt), settings.judge_model, 0
+    prompt_hash, model, sent, failed = content_hash(prompt), settings.judge_model, 0, 0
     for row in rows:
         rid = row_id(row)
         if any(not checks[rid][check][0] for check in _MOOT):
@@ -116,6 +120,11 @@ def judge_calls(
         start = time.monotonic()
         output, cache = _judged(row, ask, prompt_text(prompt, state), page_of(row))
         yield Call("judge", *key[:3], key[3], output, 0.0, time.monotonic() - start, cache)
+        failed = failed + 1 if cache == "failed" else 0
+        if failed == STOP_AFTER:
+            reason = {"stopped": f"{STOP_AFTER} failed calls in a row"}
+            yield Call("judge", "", prompt_hash, model, "", reason, 0.0, 0.0, "stopped")
+            return
 
 
 def run_cycle(

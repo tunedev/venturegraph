@@ -199,3 +199,12 @@ def test_limit_caps_judge_calls(tmp_path):
     judge = FakeJudge(GOOD)
     calls = judge_cycle(tmp_path, rows, judge, 10, limit=1)
     assert len(judge.prompts) == 1 and len(calls) == 1
+
+
+def test_judge_stops_after_three_failures_in_a_row(tmp_path):
+    rows = [rated(customer=f"ING{i}", quote=f"ING{i} went live on Temenos.") for i in range(5)]
+    judge = FakeJudge(TimeoutError())
+    calls = judge_cycle(tmp_path, rows, judge, 10)
+    assert [c.cache for c in calls] == ["failed", "failed", "failed", "stopped"]
+    report = (tmp_path / "runs" / "20261228T100000Z" / "report.md").read_text()
+    assert "Stopped early: 3 failed calls in a row" in report

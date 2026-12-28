@@ -17,12 +17,14 @@ class Summary(NamedTuple):
     duplicates: set[str]
     judged: dict[str, int]
     evidence_failures: dict[str, set[str]]
+    stop_reason: str
 
 
 def summarise(calls: list[Call]) -> Summary:
     rows, labels = {}, {}
     failures = {check: set() for check in CHECKS}
     evidence_failures = {q: set() for q in QUESTIONS}
+    stop_reason = ""
     cost = defaultdict(float)
     for call in calls:
         cost[call.step] += call.cost_usd
@@ -33,6 +35,8 @@ def summarise(calls: list[Call]) -> Summary:
                     failures[check].add(call.row_id)
         elif call.step == "label":
             labels[call.row_id] = {q: answer[0] for q, answer in call.output.items()}
+        elif call.step == "judge" and call.cache == "stopped":
+            stop_reason = call.output["stopped"]
         elif call.step == "judge" and "evidence" in call.output:
             for q, status in call.output["evidence"].items():
                 if status == "evidence_failed":
@@ -42,7 +46,15 @@ def summarise(calls: list[Call]) -> Summary:
     duplicates = {rid for rid, n in seen.items() if n > 1}
     judged = dict(Counter(call.cache for call in calls if call.step == "judge"))
     return Summary(
-        rows, failures, labels, dict(cost), dict(cache), duplicates, judged, evidence_failures
+        rows,
+        failures,
+        labels,
+        dict(cost),
+        dict(cache),
+        duplicates,
+        judged,
+        evidence_failures,
+        stop_reason,
     )
 
 
@@ -81,7 +93,8 @@ def _judge_section(current: Summary, previous: Summary | None, describe) -> list
     )
     before = previous.evidence_failures if previous else None
     table = _failures("question", current.evidence_failures, before, describe)
-    return ["", "## Judge", "", counts, "", "Evidence check:", ""] + table
+    stopped = [f"Stopped early: {current.stop_reason}"] if current.stop_reason else []
+    return ["", "## Judge", "", counts, *stopped, "", "Evidence check:", ""] + table
 
 
 def _changed_rows(current: Summary, previous: Summary, describe) -> list[str]:

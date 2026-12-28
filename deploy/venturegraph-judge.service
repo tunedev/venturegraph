@@ -1,0 +1,8 @@
+[Unit]
+Description=VentureGraph cycle with the Claude judge
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/forge/venturegraph
+Environment=PATH=%h/.nvm/versions/node/v24.22.0/bin:%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/uv run venturegraph cycle --csv spike/evidence.csv --steps rules,label,judge
