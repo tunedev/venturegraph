@@ -5,6 +5,7 @@ from typing import NamedTuple
 
 from venturegraph.core.rules import CHECKS
 from venturegraph.core.run_log import Call
+from venturegraph.core.second_rater import QUESTIONS
 
 
 class Summary(NamedTuple):
@@ -14,11 +15,14 @@ class Summary(NamedTuple):
     cost_usd: dict[str, float]
     cache: dict[str, int]
     duplicates: set[str]
+    judged: dict[str, int]
+    evidence_failures: dict[str, set[str]]
 
 
 def summarise(calls: list[Call]) -> Summary:
     rows, labels = {}, {}
     failures = {check: set() for check in CHECKS}
+    evidence_failures = {q: set() for q in QUESTIONS}
     cost = defaultdict(float)
     for call in calls:
         cost[call.step] += call.cost_usd
@@ -29,10 +33,17 @@ def summarise(calls: list[Call]) -> Summary:
                     failures[check].add(call.row_id)
         elif call.step == "label":
             labels[call.row_id] = {q: answer[0] for q, answer in call.output.items()}
+        elif call.step == "judge" and "evidence" in call.output:
+            for q, status in call.output["evidence"].items():
+                if status == "evidence_failed":
+                    evidence_failures[q].add(call.row_id)
     cache = Counter(call.cache for call in calls)
     seen = Counter(call.row_id for call in calls if call.step == "rules")
     duplicates = {rid for rid, n in seen.items() if n > 1}
-    return Summary(rows, failures, labels, dict(cost), dict(cache), duplicates)
+    judged = dict(Counter(call.cache for call in calls if call.step == "judge"))
+    return Summary(
+        rows, failures, labels, dict(cost), dict(cache), duplicates, judged, evidence_failures
+    )
 
 
 def _delta(now: int, before: int) -> str:
@@ -40,19 +51,37 @@ def _delta(now: int, before: int) -> str:
     return f"+{change}" if change > 0 else str(change)
 
 
-def _rule_section(current: Summary, previous: Summary | None, describe) -> list[str]:
-    lines = ["## Rule checks", "", "| check | failures | change |", "|---|---|---|"]
-    for check in CHECKS:
-        now = current.rule_failures[check]
-        change = _delta(len(now), len(previous.rule_failures[check])) if previous else "-"
-        lines.append(f"| {check} | {len(now)} | {change} |")
-    if previous:
+def _failures(title: str, now: dict, before: dict | None, describe) -> list[str]:
+    lines = [f"| {title} | failures | change |", "|---|---|---|"]
+    for key, failing in now.items():
+        change = _delta(len(failing), len(before[key])) if before else "-"
+        lines.append(f"| {key} | {len(failing)} | {change} |")
+    if before:
         lines.append("")
-        for check in CHECKS:
-            now, before = current.rule_failures[check], previous.rule_failures[check]
-            lines += [f"- {check} started failing: {describe(r)}" for r in sorted(now - before)]
-            lines += [f"- {check} stopped failing: {describe(r)}" for r in sorted(before - now)]
+        for key, failing in now.items():
+            lines += [
+                f"- {key} started failing: {describe(r)}" for r in sorted(failing - before[key])
+            ]
+            lines += [
+                f"- {key} stopped failing: {describe(r)}" for r in sorted(before[key] - failing)
+            ]
     return lines
+
+
+def _rule_section(current: Summary, previous: Summary | None, describe) -> list[str]:
+    before = previous.rule_failures if previous else None
+    return ["## Rule checks", ""] + _failures("check", current.rule_failures, before, describe)
+
+
+def _judge_section(current: Summary, previous: Summary | None, describe) -> list[str]:
+    n = current.judged
+    counts = (
+        f"Judged: {n.get('miss', 0)}, reused: {n.get('hit', 0)}, "
+        f"failed: {n.get('failed', 0)}, skipped: {n.get('skipped', 0)}"
+    )
+    before = previous.evidence_failures if previous else None
+    table = _failures("question", current.evidence_failures, before, describe)
+    return ["", "## Judge", "", counts, "", "Evidence check:", ""] + table
 
 
 def _changed_rows(current: Summary, previous: Summary, describe) -> list[str]:
@@ -83,6 +112,8 @@ def render(run_id: str, current: Summary, previous_id: str | None, previous: Sum
     unlabelled = len(current.rows.keys() - current.labels.keys())
     lines += ["", "## Labels", "", f"Labelled: {len(current.labels)}", f"Unlabelled: {unlabelled}"]
     lines += [f"- Duplicate row: {describe(rid)}" for rid in sorted(current.duplicates)]
+    if current.judged:
+        lines += _judge_section(current, previous, describe)
     if previous:
         lines += [""] + _changed_rows(current, previous, describe)
     lines += ["", "## Cost", "", "| step | cost USD |", "|---|---|"]
