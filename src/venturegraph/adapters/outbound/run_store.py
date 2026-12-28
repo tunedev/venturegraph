@@ -47,3 +47,16 @@ class FileRunStore:
             self.root.mkdir(parents=True, exist_ok=True)
             path.write_text(json.dumps(pins, indent=2) + "\n")
         return pins[key]
+
+    def cached(self, step: str) -> dict[tuple[str, str, str, str], Call]:
+        """Answered calls of step in every run by row, prompt, model and input; latest wins."""
+        calls = (
+            call
+            for path in sorted(self.root.glob("*/calls.jsonl"))
+            for call in map(from_line, path.read_text().splitlines())
+        )
+        return {
+            (c.row_id, c.prompt_hash, c.model, c.input_hash): c
+            for c in calls
+            if c.step == step and c.cache in ("miss", "hit")
+        }
