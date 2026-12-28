@@ -42,10 +42,9 @@ def rule_calls(rows: list[dict], threshold: int, phrases: list[str]) -> list[Cal
 
 
 def imported_label_calls(
-    rows: list[dict], state_of: Callable[[dict], str], model: str
+    rows: list[dict], state_of: Callable[[dict], str], model: str, prompt: str
 ) -> list[Call]:
-    """Jev's answers already in the CSV, logged as a label step marked imported."""
-    prompt = jev_prompt_hash()
+    """Jev's answers already in the CSV, logged as a label step marked imported under prompt."""
     return [
         Call(
             "label",
@@ -80,6 +79,7 @@ def run_cycle(
     run_id = now.strftime("%Y%m%dT%H%M%SZ")
     previous_id = against or store.latest_before(run_id)
     previous = summarise(store.calls(previous_id)) if previous_id else None
+    imported_prompt = store.pin("jev_imported", jev_prompt_hash())
     store.create(
         {
             "run_id": run_id,
@@ -87,7 +87,7 @@ def run_cycle(
             "commit": commit,
             "settings": settings.effective(),
             "input_hash": content_hash(csv_path.read_bytes().decode()),
-            "prompts": {"jev": jev_prompt_hash()},
+            "prompts": {"jev": jev_prompt_hash(), "jev_imported": imported_prompt},
             "steps": steps,
         }
     )
@@ -96,6 +96,8 @@ def run_cycle(
         threshold, phrases = settings.listing_page_threshold, settings.comparison_phrases
         store.append(run_id, rule_calls(rows, threshold, phrases))
     if "label" in steps:
-        store.append(run_id, imported_label_calls(rows, state_of, settings.jev_model))
+        store.append(
+            run_id, imported_label_calls(rows, state_of, settings.jev_model, imported_prompt)
+        )
     text = render(run_id, summarise(store.calls(run_id)), previous_id, previous)
     return store.write_report(run_id, text)

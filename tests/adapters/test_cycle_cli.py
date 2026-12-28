@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 
 import pytest
 
+from venturegraph.adapters.inbound import cycle_cli
 from venturegraph.adapters.inbound.cycle_cli import imported_label_calls, run_cycle
 from venturegraph.adapters.outbound.run_store import FileRunStore
 from venturegraph.config import load_settings
@@ -35,7 +36,7 @@ def rated(**cells):
 
 def test_unrated_rows_are_not_imported():
     rows = [rated(), rated(customer="ABN", jev_relationship="")]
-    calls = imported_label_calls(rows, lambda r: "state", "jev-1.14.0")
+    calls = imported_label_calls(rows, lambda r: "state", "jev-1.14.0", "p1")
     assert [c.row_id for c in calls] == [row_id(rows[0])]
     assert calls[0].output["relationship"] == ["mention", 0.9] and calls[0].cache == "imported"
 
@@ -94,3 +95,23 @@ def test_against_a_missing_run_is_refused_before_a_run_is_made(tmp_path):
             now=datetime(2026, 12, 26, 10, tzinfo=UTC),
         )
     assert not (tmp_path / "runs").exists()
+
+
+def test_imported_answers_keep_the_prompt_hash_of_the_first_import(tmp_path, monkeypatch):
+    csv_path = tmp_path / "evidence.csv"
+    write_csv(csv_path, [rated()])
+    store = FileRunStore(tmp_path / "runs")
+    settings = replace(load_settings(), runs_dir=tmp_path / "runs")
+    common = dict(steps=["label"], against=None, state_of=lambda r: "s", commit="abc")
+    first = run_cycle(
+        csv_path, store, settings, now=datetime(2026, 12, 26, 10, tzinfo=UTC), **common
+    )
+    monkeypatch.setattr(cycle_cli, "jev_prompt_hash", lambda: "edited")
+    second = run_cycle(
+        csv_path, store, settings, now=datetime(2026, 12, 26, 11, tzinfo=UTC), **common
+    )
+    [before] = store.calls(first.parent.name)
+    [after] = store.calls(second.parent.name)
+    assert after.prompt_hash == before.prompt_hash != "edited"
+    manifest = json.loads((second.parent / "manifest.json").read_text())
+    assert manifest["prompts"] == {"jev": "edited", "jev_imported": before.prompt_hash}
