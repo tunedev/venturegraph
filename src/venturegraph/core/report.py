@@ -18,6 +18,7 @@ class Summary(NamedTuple):
     judged: dict[str, int]
     evidence_failures: dict[str, set[str]]
     stop_reason: str
+    judged_rows: set[str]
 
 
 def summarise(calls: list[Call]) -> Summary:
@@ -25,6 +26,7 @@ def summarise(calls: list[Call]) -> Summary:
     failures = {check: set() for check in CHECKS}
     evidence_failures = {q: set() for q in QUESTIONS}
     stop_reason = ""
+    judged_rows = set()
     cost = defaultdict(float)
     for call in calls:
         cost[call.step] += call.cost_usd
@@ -38,6 +40,7 @@ def summarise(calls: list[Call]) -> Summary:
         elif call.step == "judge" and call.cache == "stopped":
             stop_reason = call.output["stopped"]
         elif call.step == "judge" and "evidence" in call.output:
+            judged_rows.add(call.row_id)
             for q, status in call.output["evidence"].items():
                 if status == "evidence_failed":
                     evidence_failures[q].add(call.row_id)
@@ -55,6 +58,7 @@ def summarise(calls: list[Call]) -> Summary:
         judged,
         evidence_failures,
         stop_reason,
+        judged_rows,
     )
 
 
@@ -91,7 +95,14 @@ def _judge_section(current: Summary, previous: Summary | None, describe) -> list
         f"Judged: {n.get('miss', 0)}, reused: {n.get('hit', 0)}, "
         f"failed: {n.get('failed', 0)}, skipped: {n.get('skipped', 0)}"
     )
-    before = previous.evidence_failures if previous else None
+    before = None
+    if previous:
+        # A row judged in only one of the two runs counts as unchanged.
+        both = current.judged_rows & previous.judged_rows
+        before = {
+            q: (previous.evidence_failures[q] & both) | (now - both)
+            for q, now in current.evidence_failures.items()
+        }
     table = _failures("question", current.evidence_failures, before, describe)
     stopped = [f"Stopped early: {current.stop_reason}"] if current.stop_reason else []
     return ["", "## Judge", "", counts, *stopped, "", "Evidence check:", ""] + table

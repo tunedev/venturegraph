@@ -80,3 +80,17 @@ def test_institution_type_needs_the_customer_only():
     reply = answers()
     reply["institution_type"]["evidence"] = "ING is a bank."
     assert check_evidence(reply, PAGE, "Temenos", "ING")["institution_type"] == "passed"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"relationship": "implementation"},
+        {"relationship": None},
+        {"relationship": {"choice": ["implementation"], "evidence": "x", "reason": "r"}},
+        {"relationship": {"choice": "implementation", "evidence": None, "reason": "r"}},
+    ],
+)
+def test_malformed_answers_are_refused(bad):
+    with pytest.raises(ValueError, match="relationship"):
+        parse(json.dumps(answers() | bad))

@@ -208,3 +208,13 @@ def test_judge_stops_after_three_failures_in_a_row(tmp_path):
     assert [c.cache for c in calls] == ["failed", "failed", "failed", "stopped"]
     report = (tmp_path / "runs" / "20261228T100000Z" / "report.md").read_text()
     assert "Stopped early: 3 failed calls in a row" in report
+
+
+def test_agent_errors_count_as_failed(tmp_path):
+    from acp import RequestError
+
+    rows = [rated(customer=f"ING{i}", quote=f"ING{i} went live on Temenos.") for i in range(4)]
+    judge = FakeJudge(RequestError(-32000, "usage limit reached"), ConnectionError("gone"))
+    calls = judge_cycle(tmp_path, rows, judge, 10)
+    assert [c.cache for c in calls] == ["failed", "failed", "failed", "stopped"]
+    assert "usage limit reached" in calls[0].output["error"]

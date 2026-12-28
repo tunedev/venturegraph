@@ -44,8 +44,11 @@ def parse(reply: str) -> dict[str, dict]:
         raise ValueError("no JSON object in the reply")
     answers = json.loads(match.group(0))
     for question, spec in QUESTIONS.items():
-        choice = answers.get(question, {}).get("choice")
-        if choice not in spec["criteria"]:
+        answer = answers.get(question)
+        if not isinstance(answer, dict) or not isinstance(answer.get("evidence", ""), str):
+            raise ValueError(f"{question}: {answer!r} is not a choice with evidence")
+        choice = answer.get("choice")
+        if not isinstance(choice, str) or choice not in spec["criteria"]:
             raise ValueError(f"{question}: {choice!r} is not an option")
     return {q: answers[q] for q in QUESTIONS}
 

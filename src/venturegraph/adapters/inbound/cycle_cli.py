@@ -6,6 +6,8 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
+from acp import RequestError
+
 from venturegraph.adapters.inbound import evidence_csv
 from venturegraph.adapters.outbound.acp_judge import Reply
 from venturegraph.adapters.outbound.run_store import FileRunStore
@@ -76,6 +78,8 @@ def _judged(row: dict, ask: Callable[[str], Reply], text: str, page: str) -> tup
             reply = ask(text)
         except TimeoutError:
             return {"error": "timed out"}, "failed"
+        except (RequestError, OSError) as e:
+            return {"error": f"{type(e).__name__}: {e}"}, "failed"
         try:
             answers = parse(reply.text)
         except ValueError as e:
