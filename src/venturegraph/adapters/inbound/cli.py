@@ -4,6 +4,7 @@ import subprocess
 import sys
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import httpx
@@ -14,7 +15,7 @@ from venturegraph.adapters.inbound.label_cli import label_csv
 from venturegraph.adapters.inbound.rate_cli import rate_csv
 from venturegraph.adapters.inbound.registry_cli import link_for, match_csv, mentions
 from venturegraph.adapters.inbound.triage_cli import triage_csv
-from venturegraph.adapters.outbound import customer_lookup, jev_rater, llm_rater
+from venturegraph.adapters.outbound import acp_judge, customer_lookup, jev_rater, llm_rater
 from venturegraph.adapters.outbound.page_cache import PageCache
 from venturegraph.adapters.outbound.run_store import FileRunStore
 from venturegraph.config import Settings, load_settings
@@ -150,6 +151,14 @@ def _cycle(args: argparse.Namespace) -> None:
             state_of=lambda row: jev_rater.state(row, cache.page(row["url"]).text),
             commit=commit,
             now=datetime.now(UTC),
+            ask=partial(
+                acp_judge.ask,
+                command=settings.acp_command,
+                model=settings.judge_model,
+                timeout_s=settings.judge_timeout_s,
+            ),
+            page_of=lambda row: cache.page(row["url"]).text,
+            limit=args.limit,
         )
     except (ValueError, FileNotFoundError) as error:
         sys.exit(str(error))
@@ -185,11 +194,12 @@ def main() -> None:
     triage_cmd.add_argument("--csv", required=True, type=Path)
     triage_cmd.set_defaults(handler=_triage)
     cycle_cmd = commands.add_parser(
-        "cycle", help="log rule checks and labels into a run and report against the last run"
+        "cycle", help="log rule checks, labels and judgements into a run and report on it"
     )
     cycle_cmd.add_argument("--csv", required=True, type=Path)
     cycle_cmd.add_argument("--against", default=None, help="run id to compare with")
     cycle_cmd.add_argument("--steps", default="rules,label", help="comma-separated steps")
+    cycle_cmd.add_argument("--limit", type=int, default=None, help="most new judge calls")
     cycle_cmd.set_defaults(handler=_cycle)
     args = parser.parse_args()
     try:
