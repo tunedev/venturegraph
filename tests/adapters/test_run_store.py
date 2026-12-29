@@ -30,3 +30,26 @@ def test_calls_of_a_missing_run_fail(tmp_path):
     store = FileRunStore(tmp_path)
     with pytest.raises(FileNotFoundError, match="no run 2026XXXX"):
         store.calls("2026XXXX")
+
+
+def judged(rid, cache, output):
+    return Call("judge", rid, "p", "m", "i", output, 0.0, 1.0, cache)
+
+
+def test_cached_includes_unfinished_runs(tmp_path):
+    store = FileRunStore(tmp_path)
+    store.create({"run_id": "20261226T100000Z"})
+    store.append("20261226T100000Z", [judged("a", "miss", {"answers": 1})])
+    store.create({"run_id": "20261226T110000Z"})
+    store.append("20261226T110000Z", [judged("a", "hit", {"answers": 2})])
+    assert store.cached("judge")[("a", "p", "m", "i")].output == {"answers": 2}
+
+
+def test_failed_and_skipped_calls_are_not_cached(tmp_path):
+    store = FileRunStore(tmp_path)
+    store.create({"run_id": "20261226T100000Z"})
+    store.append(
+        "20261226T100000Z",
+        [judged("a", "failed", {"error": "x"}), judged("b", "skipped", {})],
+    )
+    assert store.cached("judge") == {}

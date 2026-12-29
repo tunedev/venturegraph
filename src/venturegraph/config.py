@@ -22,6 +22,9 @@ class Settings:
     runs_dir: Path
     listing_page_threshold: int
     comparison_phrases: list[str]
+    acp_command: list[str]
+    judge_model: str
+    judge_timeout_s: float
 
     def effective(self) -> dict:
         """The resolved settings with secrets redacted, JSON-ready."""
@@ -57,4 +60,9 @@ def load_settings() -> Settings:
         comparison_phrases=os.environ.get(
             "VG_COMPARISON_PHRASES", "like,similar to,just as,in the same way as,as ... did"
         ).split(","),
+        acp_command=os.environ.get(
+            "VG_ACP_COMMAND", "npx -y @agentclientprotocol/claude-agent-acp@0.120.1"
+        ).split(),
+        judge_model=os.environ.get("VG_JUDGE_MODEL", "opus"),
+        judge_timeout_s=float(os.environ.get("VG_JUDGE_TIMEOUT_S", "300")),
     )

@@ -21,6 +21,9 @@ def test_effective_config_redacts_the_api_keys():
         runs_dir=Path("runs"),
         listing_page_threshold=5,
         comparison_phrases=["like"],
+        acp_command=["npx"],
+        judge_model="opus",
+        judge_timeout_s=1.0,
     )
     effective = settings.effective()
     assert "sk-or-secret" not in str(effective)

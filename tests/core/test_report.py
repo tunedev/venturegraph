@@ -62,3 +62,51 @@ def test_report_names_duplicate_rows_and_skips_their_label_changes():
     assert after.duplicates == {"a"}
     assert "- Duplicate row: Temenos / Bank a / https://a.com/a (a)" in text
     assert "relationship mention -> procurement" not in text
+
+
+def judge_call(rid, cache="miss", failing=()):
+    evidence = {q: "evidence_failed" if q in failing else "passed" for q in QUESTIONS}
+    output = {"answers": {}, "evidence": evidence} if cache in ("miss", "hit") else {}
+    return Call("judge", rid, "p", "opus", "i", output, 0.0, 1.0, cache)
+
+
+def test_judge_counts():
+    calls = [rules_call(r) for r in "abcd"] + [
+        judge_call("a"),
+        judge_call("b", "hit", ["relationship"]),
+        judge_call("c", "failed"),
+        judge_call("d", "skipped"),
+    ]
+    text = render("r1", summarise(calls), None, None)
+    assert "Judged: 1, reused: 1, failed: 1, skipped: 1" in text
+    assert "| relationship | 1 | - |" in text and "| institution_type | 0 | - |" in text
+
+
+def test_evidence_failure_changes_are_named():
+    calls = [rules_call("a"), rules_call("b")]
+    before = summarise(calls + [judge_call("a", failing=["relationship"]), judge_call("b")])
+    after = summarise(calls + [judge_call("a"), judge_call("b", failing=["relationship"])])
+    text = render("r2", after, "r1", before)
+    assert "| relationship | 1 | 0 |" in text
+    assert "- relationship started failing: Temenos / Bank b / https://a.com/b (b)" in text
+    assert "- relationship stopped failing: Temenos / Bank a / https://a.com/a (a)" in text
+
+
+def test_no_judge_section_without_judge_calls():
+    assert "## Judge" not in render("r1", summarise([rules_call("a")]), None, None)
+
+
+def test_evidence_changes_only_compare_rows_judged_in_both_runs():
+    before = summarise([rules_call("a"), rules_call("b"), judge_call("a")])
+    after = summarise(
+        [
+            rules_call("a"),
+            rules_call("b"),
+            judge_call("a", failing=["relationship"]),
+            judge_call("b", failing=["relationship"]),
+        ]
+    )
+    text = render("r2", after, "r1", before)
+    assert "- relationship started failing: Temenos / Bank a / https://a.com/a (a)" in text
+    assert "Bank b" not in text.split("## Judge")[1].split("## Changed")[0]
+    assert "| relationship | 2 | +1 |" in text
