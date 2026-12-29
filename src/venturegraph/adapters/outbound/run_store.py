@@ -1,4 +1,5 @@
-"""Cycle runs on disk: root/<run_id>/ holds manifest.json, calls.jsonl and report.md."""
+"""Cycle runs on disk: root/<run_id>/ holds manifest.json, calls.jsonl and report.md;
+root/pins.json holds values fixed by the first run that set them."""
 
 import json
 from pathlib import Path
@@ -36,3 +37,13 @@ class FileRunStore:
         path = self.root / run_id / "report.md"
         path.write_text(text)
         return path
+
+    def pin(self, key: str, value: str) -> str:
+        """The value first pinned under key; pins value when the key is new."""
+        path = self.root / "pins.json"
+        pins = json.loads(path.read_text()) if path.exists() else {}
+        if key not in pins:
+            pins[key] = value
+            self.root.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(pins, indent=2) + "\n")
+        return pins[key]
